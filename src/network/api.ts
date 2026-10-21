@@ -37,6 +37,25 @@ export async function getAllLabTests(signal?: AbortSignal): Promise<LabCatalogTe
   return response.data.data;
 }
 
+export interface DirectPatientLabOrderInput {
+  patient_id: number;
+  laboratory_tests: {test_id: number}[];
+  payment_mode: 'COD';
+  order_date: string;
+}
+
+export async function createDirectPatientLabOrder(input: DirectPatientLabOrderInput) {
+  const response = await apiClient.post<{success: boolean; message?: string}>(
+    '/api/v1/patient/createDirectPatientLabOrder',
+    input,
+    {headers: {'x-entity-id': '1', 'Content-Type': 'application/json'}},
+  );
+  if (response.data?.success !== true) {
+    throw new Error(response.data?.message || 'Unable to create lab order');
+  }
+  return response.data;
+}
+
 export interface PatientLabTest {
   type: string;
   reference_id: number;

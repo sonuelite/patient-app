@@ -18,10 +18,12 @@ import type {RootStackParamList} from '../../../types';
 import {getAllLabTests} from '../../../network/api';
 import type {LabCatalogTest} from '../../../network/api';
 import {getErrorMessage} from '../../../utils/apiError';
+import ShowSelectedTest from './ShowSelectedTest';
+
 
 const TEST_BATCH_SIZE = 6;
 
-const money = (value: number) => `₹${value.toLocaleString('en-IN')}`;
+const money = (value: number) => `\u20B9${value.toLocaleString('en-IN')}`;
 
 const BookTestsScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -58,7 +60,9 @@ const BookTestsScreen = () => {
     return () => {active = false; controller.abort();};
   }, [retry]);
 
+
   const [reviewVisible, setReviewVisible] = useState(false);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
   const patientName = patients.find(patient => patient.id === currentPatientId)?.name
     || [authPatient?.first_name, authPatient?.last_name].filter(Boolean).join(' ') || 'Patient';
   const selectedTests = tests.filter(test => selected.includes(test.id));
@@ -162,21 +166,19 @@ const BookTestsScreen = () => {
           <Text style={styles.continueText}>Continue</Text><ChevronRight size={19} color={Colors.neutral[0]} />
         </TouchableOpacity>
       </View>
-
-      <Modal visible={reviewVisible} transparent animationType="slide" onRequestClose={() => setReviewVisible(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, Spacing.xl)}]}>
-            <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Selected tests</Text><TouchableOpacity style={styles.iconButton} onPress={() => setReviewVisible(false)} accessibilityRole="button" accessibilityLabel="Close selected tests"><X size={22} color={Colors.neutral[700]} /></TouchableOpacity></View>
-            <Text style={styles.caption}>Booking for {patientName}</Text>
-            <ScrollView contentContainerStyle={styles.reviewList}>
-              {selectedTests.map(test => <View key={test.id} style={styles.reviewRow}><View style={styles.flex}><Text style={styles.patientName}>{test.test_name.trim()}</Text><Text style={styles.caption}>{money(test.price)}</Text></View><TouchableOpacity style={styles.iconButton} onPress={() => toggleTest(test.id)} accessibilityRole="button" accessibilityLabel={`Remove ${test.test_name.trim()}`}><X size={18} color={Colors.neutral[500]} /></TouchableOpacity></View>)}
-              {selectedTests.length === 0 && <Text style={styles.caption}>Your cart is empty. Add tests to get started.</Text>}
-            </ScrollView>
-            <View style={styles.reviewRow}><Text style={styles.patientName}>Total</Text><Text style={styles.total}>{money(total)}</Text></View>
-            <Text style={styles.notice}>Online booking is not available yet. Contact your hospital to confirm prices and availability.</Text>
-          </View>
-        </View>
+      <Modal visible={reviewVisible} animationType="none" onRequestClose={() => {if (!submittingOrder) {setReviewVisible(false);}}}>
+        <ShowSelectedTest
+          patientId={currentPatientId}
+          submitting={submittingOrder}
+          onSubmittingChange={setSubmittingOrder}
+          tests={selectedTests}
+          onBack={() => setReviewVisible(false)}
+          onRemove={toggleTest}
+          onClear={() => setSelected([])}
+        />
       </Modal>
+
+
     </View>
   );
 };
