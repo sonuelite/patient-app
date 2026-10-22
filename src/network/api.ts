@@ -44,6 +44,42 @@ export interface DirectPatientLabOrderInput {
   order_date: string;
 }
 
+export interface PatientLabBill {
+  bill_id: number;
+  bill_no: string;
+  order_id: number;
+  order_no: string;
+  patient_id: number;
+  total_amount: string;
+  discount: string;
+  tax_amount: string;
+  net_amount: string;
+  paid_amount: string;
+  remaining_amount: string;
+  payment_status: string;
+  payment_mode: string;
+  remarks: string | null;
+  bill_date: string;
+  order_status: string;
+}
+
+export async function getPatientLabBills(
+  patientId: string | number,
+  signal?: AbortSignal,
+): Promise<PatientLabBill[]> {
+  const response = await apiClient.get<{
+    success: boolean; message?: string; count: number; data: PatientLabBill[];
+  }>('/api/v1/patient/lab-bills', {
+    params: {patient_id: patientId},
+    headers: {'x-entity-id': '1'},
+    signal,
+  });
+  if (response.data.success !== true || !Array.isArray(response.data.data)) {
+    throw new Error(response.data.message || 'Unable to load bills');
+  }
+  return response.data.data;
+}
+
 export async function createDirectPatientLabOrder(input: DirectPatientLabOrderInput) {
   const response = await apiClient.post<{success: boolean; message?: string}>(
     '/api/v1/patient/createDirectPatientLabOrder',

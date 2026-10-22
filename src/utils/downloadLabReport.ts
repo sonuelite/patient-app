@@ -28,9 +28,38 @@ async function downloadPdfReport(
   kind: 'lab' | 'radiology',
   entityId: string,
 ): Promise<{name: string; path: string}> {
+  const url = apiClient.getUri({
+    url: `/api/v1/patient/${kind}-report/pdf/${encodeURIComponent(report.type)}/${report.reference_id}`,
+  });
+  const name = `${kind}-report-${report.type.replace(/[^a-zA-Z0-9_-]/g, '_')}-${report.reference_id}-${Date.now()}.pdf`;
+  return downloadPdfFile(url, name, entityId, `${kind} report`);
+}
+
+// Identify the PDF using bill_id from the lab-bills response.
+export async function downloadLabBill(billId: number, patientId: string | number): Promise<string> {
+  if (!Number.isSafeInteger(billId) || billId <= 0 ||
+      !Number.isSafeInteger(Number(patientId)) || Number(patientId) <= 0) {
+    throw new Error('A valid bill and patient are required to download the bill');
+  }
+  const url = apiClient.getUri({
+    url: `/api/v1/patient/lab-bill/${billId}`,
+    params: {patient_id: patientId},
+  });
+  const result = await downloadPdfFile(url, `LabBill-${billId}.pdf`, '1', 'lab bill');
+  // Bills are saved directly; no cached preview is retained.
+  await ReactNativeBlobUtil.fs.unlink(result.path).catch(() => undefined);
+  return result.name;
+}
+
+async function downloadPdfFile(
+  url: string,
+  name: string,
+  entityId: string,
+  label: string,
+): Promise<{name: string; path: string}> {
   const {accessToken, isLoggedIn} = store.getState().auth;
   if (!isLoggedIn || !accessToken) {
-    throw new Error(`Please sign in to download your ${kind} report`);
+    throw new Error(`Please sign in to download your ${label}`);
   }
   if (Platform.OS === 'android' && Number(Platform.Version) < 29) {
     const permission = await PermissionsAndroid.request(
@@ -41,11 +70,6 @@ async function downloadPdfReport(
     }
   }
 
-  // The patient PDF route differs from download_url in the list response.
-  const url = apiClient.getUri({
-    url: `/api/v1/patient/${kind}-report/pdf/${encodeURIComponent(report.type)}/${report.reference_id}`,
-  });
-  const name = `${kind}-report-${report.type.replace(/[^a-zA-Z0-9_-]/g, '_')}-${report.reference_id}-${Date.now()}.pdf`;
   const path = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/${name}`;
   let keepForPreview = false;
   try {
@@ -56,7 +80,22 @@ async function downloadPdfReport(
         Accept: 'application/pdf',
       });
     if (response.info().status < 200 || response.info().status >= 300) {
-      throw new Error(`Unable to download ${kind} report. Please try again`);
+      const status = response.info().status;
+      let serverMessage = '';
+      try {
+        const body = await ReactNativeBlobUtil.fs.readFile(path, 'utf8');
+        const data: unknown = JSON.parse(body);
+        if (data && typeof data === 'object') {
+          if ('message' in data && typeof data.message === 'string') {
+            serverMessage = data.message;
+          } else if ('error' in data && typeof data.error === 'string') {
+            serverMessage = data.error;
+          }
+        }
+      } catch {
+        // Non-JSON error pages still show the HTTP status below.
+      }
+      throw new Error(`Unable to download ${label} (HTTP ${status}). ${serverMessage || 'Please try again.'}`);
     }
     // Reject JSON/HTML errors returned with HTTP 200 before saving as a PDF.
     const signaturePath = `${path}.header`;

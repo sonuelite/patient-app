@@ -1,4 +1,6 @@
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
+import {useIsFocused} from '@react-navigation/native';
+import moment from 'moment';
 import {
   View,
   Text,
@@ -6,10 +8,16 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
+  useWindowDimensions,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   Receipt,
+  FileText,
+  Download,
+  CalendarDays,
   CreditCard,
   Smartphone,
   Building,
@@ -30,6 +38,11 @@ import BackHeader from '../../../components/backHeader/BackHeader';
 import {showToast} from '../../../utils/toast';
 import {useApp} from '../../../context/AppContext';
 import type {Bill} from '../../../types';
+import {getPatientLabBills} from '../../../network/api';
+import {getErrorMessage} from '../../../utils/apiError';
+import {downloadLabBill} from '../../../utils/downloadLabReport';
+
+type LabBillCard = Bill & {paymentMode: string};
 
 type BillTab = 'pending' | 'paid' | 'insurance';
 
@@ -51,22 +64,83 @@ const paymentMethods = [
 ] as const;
 
 const formatAmount = (amount: number) =>
-  `₹${amount.toLocaleString('en-IN')}`;
+  `₹${amount.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
 export default function BillingScreen() {
   const insets = useSafeAreaInsets();
+  const {width, fontScale} = useWindowDimensions();
+  const singleColumn = width < 350 || fontScale > 1.2;
 
-  const {currentPatientId, bills} = useApp();
+  const {currentPatientId} = useApp();
+  const isFocused = useIsFocused();
+  const [billData, setBillData] = useState<{patientId: string; bills: LabBillCard[]}>({patientId: '', bills: []});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [downloadingBill, setDownloadingBill] = useState<string | null>(null);
+  const downloadInProgress = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {mounted.current = false;};
+  }, []);
 
-  const [tab, setTab] = useState<BillTab>('pending');
+  const [tab, setTab] = useState<BillTab>('paid');
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [showPayment, setShowPayment] = useState(false);
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>('upi');
 
-  const myBills = bills.filter(
-    bill => bill.patientId === currentPatientId,
-  );
+  useEffect(() => {
+    if (!isFocused) {return;}
+    let active = true;
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    setShowPayment(false);
+    setSelectedBill(null);
+    setBillData({patientId: currentPatientId, bills: []});
+    const loadBills = async () => {
+      try {
+        const patientId = Number(currentPatientId);
+        if (!Number.isSafeInteger(patientId) || patientId <= 0) {
+          throw new Error('Please select a valid patient to view bills.');
+        }
+        const data = await getPatientLabBills(patientId, controller.signal);
+        const mapped: LabBillCard[] = data
+          .filter(bill => String(bill.patient_id) === String(patientId))
+          .map(bill => {
+            const status = bill.payment_status.toUpperCase();
+            const insurance = status === 'INSURANCE' || bill.payment_mode?.toUpperCase() === 'INSURANCE';
+            return {
+              id: String(bill.bill_id),
+              orderId: bill.order_id,
+              invoiceNumber: bill.bill_no,
+              patientId: currentPatientId,
+              patientName: '',
+              hospital: '',
+              description: `Order: ${bill.order_no}`,
+              date: bill.bill_date,
+              amount: Number(bill.net_amount),
+              paid: Number(bill.paid_amount),
+              outstanding: Number(bill.remaining_amount),
+              status: insurance ? 'insurance' : status === 'PAID' ? 'paid' : status === 'PARTIAL' || Number(bill.paid_amount) > 0 ? 'partial' : 'pending',
+              paymentMode: bill.payment_mode || '—',
+              items: [],
+            };
+          });
+        if (active) {setBillData({patientId: currentPatientId, bills: mapped});}
+      } catch (loadError) {
+        if (active) {setError(getErrorMessage(loadError, 'Unable to load bills. Please try again.'));}
+      } finally {
+        if (active) {setLoading(false);}
+      }
+    };
+    loadBills();
+    return () => {active = false; controller.abort();};
+  }, [currentPatientId, retry, isFocused]);
+
+  const myBills = billData.patientId === currentPatientId ? billData.bills : [];
 
   const filteredBills = myBills.filter(bill => {
     if (tab === 'pending') {
@@ -88,6 +162,21 @@ export default function BillingScreen() {
     setSelectedBill(bill);
     setPaymentMethod('upi');
     setShowPayment(true);
+  };
+
+  const handleDownloadBill = async (bill: LabBillCard) => {
+    if (downloadInProgress.current) {return;}
+    downloadInProgress.current = true;
+    setDownloadingBill(bill.id);
+    try {
+      const name = await downloadLabBill(Number(bill.id), bill.patientId);
+      if (mounted.current) {showToast(`${name} saved successfully`);}
+    } catch (downloadError) {
+      if (mounted.current) {showToast(getErrorMessage(downloadError, 'Unable to download bill. Please try again.'), 'error');}
+    } finally {
+      downloadInProgress.current = false;
+      if (mounted.current) {setDownloadingBill(null);}
+    }
   };
 
   const closePayment = () => {
@@ -139,13 +228,34 @@ export default function BillingScreen() {
       </View>
 
       <ScrollView
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => setRetry(value => value + 1)} tintColor={Colors.primary[600]} />}
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
           {paddingBottom: insets.bottom + Spacing.xxl},
         ]}
         showsVerticalScrollIndicator={false}>
-        {filteredBills.length === 0 ? (
+        {!loading && !error && <View style={styles.summary}>
+          <View style={styles.documentIcon}><FileText size={25} color="#0866FF" /></View>
+          <View style={styles.summaryColumn}>
+            <Text style={styles.summaryLabel}>Total {tab.charAt(0).toUpperCase() + tab.slice(1)} Bills</Text>
+            <Text style={styles.summaryNumber}>{filteredBills.length}</Text>
+          </View>
+          <View style={styles.summaryDivider} />
+          <View style={styles.summaryColumn}>
+            <Text style={styles.summaryLabel}>Total Amount</Text>
+            <Text style={styles.summaryTotal}>{formatAmount(filteredBills.reduce((sum, bill) => sum + bill.amount, 0))}</Text>
+          </View>
+        </View>}
+        {loading ? (
+          <View style={styles.emptyContainer}><ActivityIndicator size="large" color={Colors.primary[600]} /><Text style={styles.emptyMessage}>Loading bills...</Text></View>
+        ) : error ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyTitle}>Unable to load bills</Text>
+            <Text style={styles.emptyMessage}>{error}</Text>
+            <TouchableOpacity style={styles.retryButton} onPress={() => setRetry(value => value + 1)} accessibilityRole="button"><Text style={styles.payBtnText}>Retry</Text></TouchableOpacity>
+          </View>
+        ) : filteredBills.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Receipt size={48} color={Colors.neutral[300]} />
 
@@ -160,56 +270,36 @@ export default function BillingScreen() {
             </Text>
           </View>
         ) : (
-          filteredBills.map(bill => (
-            <View key={bill.id} style={styles.billCard}>
+          <View style={styles.billGrid}>{filteredBills.map(bill => (
+            <View key={bill.id} style={[styles.billCard, singleColumn && styles.fullWidthCard]}>
+              <View style={styles.cardToolbar}>
+                <View style={styles.documentIcon}><FileText size={23} color="#0866FF" /></View>
+                <TouchableOpacity style={styles.downloadButton} accessibilityRole="button" accessibilityLabel={`Download bill ${bill.invoiceNumber}`} accessibilityState={{disabled: downloadingBill !== null, busy: downloadingBill === bill.id}} disabled={downloadingBill !== null} onPress={() => handleDownloadBill(bill)}>
+                  {downloadingBill === bill.id ? <ActivityIndicator size="small" color="#0866FF" /> : <Download size={20} color="#0866FF" />}
+                </TouchableOpacity>
+              </View>
               <View style={styles.billTop}>
                 <View style={styles.billLeft}>
                   <Text style={styles.billInvoice}>
                     {bill.invoiceNumber}
                   </Text>
 
-                  <Text style={styles.billDesc}>
+                  <Text style={styles.billDesc} numberOfLines={2}>
                     {bill.description}
                   </Text>
 
-                  <Text style={styles.billDate}>
-                    {bill.date}
-                  </Text>
                 </View>
 
-                <View
-                  style={[
-                    styles.statusBadge,
-                    bill.status === 'paid'
-                      ? styles.paidBadge
-                      : bill.status === 'insurance'
-                        ? styles.insuranceBadge
-                        : styles.pendingBadge,
-                  ]}>
-                  <Text style={styles.statusText}>
-                    {bill.status.charAt(0).toUpperCase() +
-                      bill.status.slice(1)}
-                  </Text>
-                </View>
               </View>
 
               <View style={styles.billBottom}>
                 <View style={styles.billAmounts}>
                   <View style={styles.amountRow}>
-                    <Text style={styles.amountLabel}>Total</Text>
                     <Text style={styles.amountValue}>
                       {formatAmount(bill.amount)}
                     </Text>
                   </View>
 
-                  {bill.paid > 0 && (
-                    <View style={styles.amountRow}>
-                      <Text style={styles.amountLabel}>Paid</Text>
-                      <Text style={styles.amountValuePaid}>
-                        {formatAmount(bill.paid)}
-                      </Text>
-                    </View>
-                  )}
 
                   {bill.outstanding > 0 && (
                     <View style={styles.amountRow}>
@@ -232,8 +322,18 @@ export default function BillingScreen() {
                   </TouchableOpacity>
                 )}
               </View>
+              <View style={styles.cardFooter}>
+                <CalendarDays size={16} color={Colors.neutral[500]} />
+                <View style={styles.footerDateGroup}>
+                  <Text style={styles.footerDate}>{moment(bill.date).isValid() ? moment(bill.date).format('DD MMM YYYY') : 'Date unavailable'}</Text>
+                  <Text style={styles.footerDate}>{moment(bill.date).isValid() ? moment(bill.date).format('hh:mm A') : ''}</Text>
+                </View>
+                <View style={styles.footerDivider} />
+                {bill.paymentMode.toUpperCase() === 'UPI' ? <Smartphone size={16} color={Colors.neutral[500]} /> : bill.paymentMode.toUpperCase() === 'CASH' ? <Banknote size={16} color={Colors.neutral[500]} /> : <CreditCard size={16} color={Colors.neutral[500]} />}
+                <Text style={styles.footerStatus}>{bill.paymentMode}</Text>
+              </View>
             </View>
-          ))
+          ))}</View>
         )}
       </ScrollView>
 
@@ -361,6 +461,22 @@ export default function BillingScreen() {
 }
 
 const styles = StyleSheet.create({
+  retryButton: {marginTop: 16, padding: 12, borderRadius: 8, backgroundColor: Colors.primary[600]},
+  footerDateGroup: {flex: 1},
+  summary: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, backgroundColor: '#EAF3FF', borderRadius: 13, marginBottom: 12},
+  summaryColumn: {flex: 1},
+  summaryLabel: {fontSize: 11, color: '#737B91', lineHeight: 16},
+  summaryNumber: {fontSize: 21, fontWeight: '700', color: '#0866FF', marginTop: 3},
+  summaryTotal: {fontSize: 20, fontWeight: '700', color: '#111527', marginTop: 3},
+  summaryDivider: {width: 1, height: 40, backgroundColor: '#C5D8F2'},
+  billGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-start'},
+  cardToolbar: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4},
+  documentIcon: {width: 40, height: 40, borderRadius: 20, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center'},
+  downloadButton: {width: 44, height: 44, borderRadius: 22, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center'},
+  cardFooter: {flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: 1, borderTopColor: '#EDF0F6', paddingTop: 10},
+  footerDate: {fontSize: 10, color: '#737B91', lineHeight: 15},
+  footerDivider: {width: 1, height: 22, backgroundColor: '#E5EAF3'},
+  footerStatus: {fontSize: 10, color: '#303444', flexShrink: 1},
   container: {
     flex: 1,
     backgroundColor: Colors.neutral[50],
@@ -385,6 +501,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.neutral[50],
   },
   tabActive: {
+    borderBottomWidth: 2,
+    borderBottomColor: '#0866FF',
     backgroundColor: Colors.primary[50],
   },
   tabText: {
@@ -413,30 +531,35 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
   },
   billCard: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    maxWidth: '49%',
     backgroundColor: Colors.neutral[0],
     borderRadius: Radius.lg,
     padding: Spacing.md,
     marginBottom: Spacing.sm,
     borderWidth: 1,
-    borderColor: Colors.neutral[200],
+    borderColor: '#E9EDF5',
   },
+  fullWidthCard: {flexBasis: '100%', maxWidth: '100%'},
   billTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: Spacing.md,
+    marginBottom: 4,
   },
   billLeft: {
     flex: 1,
     marginRight: Spacing.sm,
   },
   billInvoice: {
-    fontSize: FontSize.base,
+    fontSize: 13,
     fontWeight: FontWeight.bold,
     color: Colors.neutral[900],
   },
   billDesc: {
-    fontSize: FontSize.sm,
+    fontSize: 11,
+    lineHeight: 16,
     color: Colors.neutral[500],
     marginTop: 2,
   },
@@ -465,10 +588,11 @@ const styles = StyleSheet.create({
     color: Colors.neutral[700],
   },
   billBottom: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     justifyContent: 'space-between',
-    alignItems: 'flex-end',
+    alignItems: 'stretch',
     gap: Spacing.sm,
+    marginBottom: 8,
   },
   billAmounts: {
     flex: 1,
@@ -485,9 +609,9 @@ const styles = StyleSheet.create({
     color: Colors.neutral[400],
   },
   amountValue: {
-    fontSize: FontSize.sm,
+    fontSize: 18,
     color: Colors.neutral[900],
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.bold,
   },
   amountValuePaid: {
     fontSize: FontSize.sm,

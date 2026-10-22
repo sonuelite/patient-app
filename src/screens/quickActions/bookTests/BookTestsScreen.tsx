@@ -1,19 +1,17 @@
 import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, TextInput,
-  TouchableOpacity, View,
+  TouchableOpacity, View, Linking,
 } from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
-  ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical,
-  MessageCircle, Phone, Plus, Search, ShoppingCart, UserRound, X,
+  ArrowLeft, Check, ChevronRight, FlaskConical,
+  MessageCircle, Phone, Plus, Search, ShoppingCart, X,
 } from 'lucide-react-native';
 import {Colors, FontSize, FontWeight, Radius, Spacing} from '../../../constants/theme';
 import {useApp} from '../../../context/AppContext';
-import {useAppSelector} from '../../../store/hooks';
-import {selectPatient} from '../../../store/selectors';
 import type {RootStackParamList} from '../../../types';
 import {getAllLabTests} from '../../../network/api';
 import type {LabCatalogTest} from '../../../network/api';
@@ -28,8 +26,7 @@ const money = (value: number) => `\u20B9${value.toLocaleString('en-IN')}`;
 const BookTestsScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
-  const {currentPatientId, patients} = useApp();
-  const authPatient = useAppSelector(selectPatient);
+  const {currentPatientId} = useApp();
   const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(TEST_BATCH_SIZE);
 
@@ -63,14 +60,47 @@ const BookTestsScreen = () => {
 
   const [reviewVisible, setReviewVisible] = useState(false);
   const [submittingOrder, setSubmittingOrder] = useState(false);
-  const patientName = patients.find(patient => patient.id === currentPatientId)?.name
-    || [authPatient?.first_name, authPatient?.last_name].filter(Boolean).join(' ') || 'Patient';
   const selectedTests = tests.filter(test => selected.includes(test.id));
   const total = selectedTests.reduce((sum, test) => sum + test.price, 0);
   const visibleTests = tests.filter(test => `${test.test_name} ${test.test_code} ${test.sample_type}`.toLowerCase().includes(query.trim().toLowerCase()));
   const toggleTest = (id: number) => setSelected(previous => previous.includes(id)
     ? previous.filter(item => item !== id) : [...previous, id]);
   const contactTeam = () => Alert.alert('Booking assistance', 'Hospital contact details are not available yet. Please contact your hospital directly for help booking tests.');
+
+  const HOSPITAL_PHONE = '+919876543210'; // Replace with actual number
+
+const handleBookViaCall = async () => {
+  try {
+    const url = `tel:${HOSPITAL_PHONE}`;
+
+    await Linking.openURL(url);
+  } catch (error) {
+    Alert.alert(
+      'Unable to call',
+      'Could not open the phone dialer.',
+    );
+  }
+};
+
+const WHATSAPP_NUMBER = '919876543210'; // Country code + number
+
+const handleWhatsAppChat = async () => {
+  const message =
+    'Hello, I would like to book a lab test. Please assist me.';
+
+  const url =
+    `https://wa.me/${WHATSAPP_NUMBER}` +
+    `?text=${encodeURIComponent(message)}`;
+
+  try {
+    await Linking.openURL(url);
+  } catch (error) {
+    Alert.alert(
+      'Unable to open WhatsApp',
+      'Please try again later.',
+    );
+  }
+};
 
   return (
     <View style={[styles.screen, {paddingTop: insets.top}]}>
@@ -88,7 +118,7 @@ const BookTestsScreen = () => {
       <ScrollView
         style={styles.flex}
         contentContainerStyle={styles.content}
-        stickyHeaderIndices={[1]}
+        stickyHeaderIndices={[0]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={100}
@@ -98,12 +128,6 @@ const BookTestsScreen = () => {
           }
         }}
       >
-        <TouchableOpacity style={styles.patientCard} onPress={() => navigation.navigate('FamilyMembers')} accessibilityRole="button" accessibilityLabel={`Booking for ${patientName}. View family members`}>
-          <View style={styles.avatar}><UserRound size={24} color={Colors.primary[600]} /></View>
-          <View style={styles.flex}><Text style={styles.caption}>Booking for</Text><Text style={styles.patientName}>{patientName}</Text></View>
-          <ChevronDown size={18} color={Colors.neutral[500]} />
-        </TouchableOpacity>
-
         <View style={styles.searchStickyHeader}>
         <View style={styles.searchBar}>
           <Search size={20} color={Colors.neutral[500]} />
@@ -114,12 +138,18 @@ const BookTestsScreen = () => {
         </View>
 
         <View style={styles.contactRow}>
-          <TouchableOpacity style={[styles.contactCard, styles.callCard]} onPress={contactTeam} accessibilityRole="button">
+          <TouchableOpacity style={[styles.contactCard, styles.callCard]} 
+          // onPress={contactTeam} 
+          onPress={handleBookViaCall}
+          accessibilityRole="button">
             <View style={styles.contactIcon}><Phone size={20} color={Colors.primary[600]} /></View>
             <View style={styles.flex}><Text style={styles.contactTitle}>Book via Call</Text><Text style={styles.contactCaption}>Talk to our team</Text></View>
             <ChevronRight size={16} color={Colors.neutral[500]} />
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.contactCard, styles.whatsappCard]} onPress={contactTeam} accessibilityRole="button">
+          <TouchableOpacity style={[styles.contactCard, styles.whatsappCard]} 
+          // onPress={contactTeam} 
+          onPress={handleWhatsAppChat}
+          accessibilityRole="button">
             <View style={[styles.contactIcon, styles.whatsappIcon]}><MessageCircle size={20} color={Colors.success[700]} /></View>
             <View style={styles.flex}><Text style={styles.contactTitle}>WhatsApp</Text><Text style={styles.contactCaption}>Chat with us</Text></View>
             <ChevronRight size={16} color={Colors.neutral[500]} />
@@ -194,8 +224,6 @@ const styles = StyleSheet.create({
   cartBadge: {position: 'absolute', right: 2, top: 0, minWidth: 18, height: 18, borderRadius: Radius.pill, backgroundColor: Colors.primary[600], alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3},
   cartCount: {color: Colors.neutral[0], fontSize: FontSize.xs, fontWeight: FontWeight.bold},
   content: {padding: Spacing.base, paddingTop: Spacing.xs, paddingBottom: Spacing.xl},
-  patientCard: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, backgroundColor: Colors.neutral[0], borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.neutral[200]},
-  avatar: {width: 40, height: 40, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary[100]},
   caption: {fontSize: FontSize.sm, color: Colors.neutral[500]},
   patientName: {fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: Colors.neutral[900]},
   searchStickyHeader: {backgroundColor: Colors.neutral[50], paddingBottom: Spacing.sm},
