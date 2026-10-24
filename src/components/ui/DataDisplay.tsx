@@ -154,6 +154,9 @@ export function AppointmentCard({
         <Text style={styles.apptDoctor}>{appointment.doctorName}</Text>
 
         <Text style={styles.apptDept}>{appointment.department}</Text>
+        {appointment.slotLabel ? (
+          <Text style={styles.apptDept}>{appointment.slotLabel}</Text>
+        ) : null}
 
         {/* <View style={styles.apptMetaRow}>
           {appointment.consultationType === 'video' ||

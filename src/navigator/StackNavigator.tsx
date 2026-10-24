@@ -23,6 +23,8 @@ import ResetPassword from '../screens/auth/resetPassword/ResetPassword';
 import VitalsScreen from '../screens/patient/home/vitals/VitalsScreen';
 import BookTestsScreen from '../screens/quickActions/bookTests/BookTestsScreen';
 
+import BookRadiologyTest from '../screens/quickActions/bookRadiologyTests/BookRadiologyTest';
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const StackNavigator = () => {
@@ -60,6 +62,7 @@ const StackNavigator = () => {
           <Stack.Screen name="BillingScreen" component={BillingScreen}/>
           <Stack.Screen name="VitalsScreen" component={VitalsScreen}/>
           <Stack.Screen name="BookTestsScreen" component={BookTestsScreen}/>
+          <Stack.Screen name="BookRadiologyTest" component={BookRadiologyTest}/>
         </>
       ) : (
         <>

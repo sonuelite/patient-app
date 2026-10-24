@@ -35,17 +35,30 @@ async function downloadPdfReport(
   return downloadPdfFile(url, name, entityId, `${kind} report`);
 }
 
-// Identify the PDF using bill_id from the lab-bills response.
 export async function downloadLabBill(billId: number, patientId: string | number): Promise<string> {
+  return downloadBill(billId, patientId, 'lab');
+}
+
+export async function downloadRadiologyBill(billId: number, patientId: string | number): Promise<string> {
+  return downloadBill(billId, patientId, 'radiology');
+}
+
+// Identify each PDF using bill_id and patient_id from its bills response.
+async function downloadBill(
+  billId: number,
+  patientId: string | number,
+  kind: 'lab' | 'radiology',
+): Promise<string> {
   if (!Number.isSafeInteger(billId) || billId <= 0 ||
       !Number.isSafeInteger(Number(patientId)) || Number(patientId) <= 0) {
     throw new Error('A valid bill and patient are required to download the bill');
   }
   const url = apiClient.getUri({
-    url: `/api/v1/patient/lab-bill/${billId}`,
+    url: `/api/v1/patient/${kind}-bill/${billId}`,
     params: {patient_id: patientId},
   });
-  const result = await downloadPdfFile(url, `LabBill-${billId}.pdf`, '1', 'lab bill');
+  const name = `${kind === 'lab' ? 'Lab' : 'Radiology'}Bill-${billId}.pdf`;
+  const result = await downloadPdfFile(url, name, '1', `${kind} bill`);
   // Bills are saved directly; no cached preview is retained.
   await ReactNativeBlobUtil.fs.unlink(result.path).catch(() => undefined);
   return result.name;

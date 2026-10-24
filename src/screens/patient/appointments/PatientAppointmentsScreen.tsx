@@ -119,6 +119,7 @@ export default function PatientAppointmentsScreen() {
               doctorName: item.doctor_name,
               department: item.department_name,
               date: item.appointmentDate,
+              slotLabel: item.slot?.label?.trim() || undefined,
               time: item.appointmentTime?.slice(0, 5) || '—',
               appointmentType: item.appointmentType,
               tokenNo: item.token_no,

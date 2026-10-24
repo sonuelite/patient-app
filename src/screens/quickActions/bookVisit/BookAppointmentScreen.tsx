@@ -1219,8 +1219,8 @@ export default function BookAppointmentScreen() {
             },
           ]}
         >
-          <Button
-            label={
+          <CustomButton
+            title={
               step === 8
                 ? 'Continue'
                 : step === 7
@@ -1234,13 +1234,17 @@ export default function BookAppointmentScreen() {
                 ? handleConfirm
                 : handleNext
             }
-            loading={booking || paying}
-            disabled={booking || paying}
-            fullWidth
-            size="lg"
-            icon={
-              step === 7 ? (
-                <Check size={20} color={Colors.neutral[0]} />
+            disable={booking || paying}
+            bgColor={ColorConstants.BTNCOLOR}
+            fontsize={14}
+            fontfamily={Fontconstants.SEMIBOLD}
+            bordRadius={scale(12)}
+            buttonStyle={booking || paying ? styles.actionButtonDisabled : undefined}
+            leftIcon={
+              booking || paying ? (
+                <ActivityIndicator size="small" color={ColorConstants.WHITE} style={styles.actionButtonIcon} />
+              ) : step === 7 ? (
+                <Check size={20} color={Colors.neutral[0]} style={styles.actionButtonIcon} />
               ) : undefined
             }
           />
@@ -1266,6 +1270,8 @@ function SummaryRow({ label, value }: SummaryRowProps) {
 }
 
 const styles = StyleSheet.create({
+  actionButtonDisabled: { opacity: 0.5 },
+  actionButtonIcon: { marginRight: Spacing.sm },
   bookingError: { color: Colors.error[600], marginBottom: Spacing.md },
   container: {
     flex: 1,

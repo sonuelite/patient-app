@@ -38,11 +38,11 @@ import BackHeader from '../../../components/backHeader/BackHeader';
 import {showToast} from '../../../utils/toast';
 import {useApp} from '../../../context/AppContext';
 import type {Bill} from '../../../types';
-import {getPatientLabBills} from '../../../network/api';
+import {getPatientLabBills, getPatientRadiologyBills} from '../../../network/api';
 import {getErrorMessage} from '../../../utils/apiError';
-import {downloadLabBill} from '../../../utils/downloadLabReport';
+import {downloadLabBill, downloadRadiologyBill} from '../../../utils/downloadLabReport';
 
-type LabBillCard = Bill & {paymentMode: string};
+type LabBillCard = Bill & {paymentMode: string; kind: 'lab' | 'radiology'};
 
 type BillTab = 'pending' | 'paid' | 'insurance';
 
@@ -75,11 +75,13 @@ export default function BillingScreen() {
   const isFocused = useIsFocused();
   const [billData, setBillData] = useState<{patientId: string; bills: LabBillCard[]}>({patientId: '', bills: []});
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [downloadingBill, setDownloadingBill] = useState<string | null>(null);
   const downloadInProgress = useRef(false);
   const mounted = useRef(true);
+  const lastPatientId = useRef<string | null>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {mounted.current = false;};
@@ -95,31 +97,76 @@ export default function BillingScreen() {
     if (!isFocused) {return;}
     let active = true;
     const controller = new AbortController();
+    // setLoading(true);
+    // if (retry === 0) {
+    //   setLoading(true);
+    // } else {
+    //   setRefreshing(true);
+    // }
+    // setError(null);
+    // setShowPayment(false);
+    // setSelectedBill(null);
+    // setBillData({patientId: currentPatientId, bills: []});
+    const patientChanged =
+  lastPatientId.current !== currentPatientId;
+
+  lastPatientId.current = currentPatientId;
+
+  if (patientChanged) {
+    // Clear bills only when patient changes
     setLoading(true);
-    setError(null);
-    setShowPayment(false);
-    setSelectedBill(null);
-    setBillData({patientId: currentPatientId, bills: []});
+    setRefreshing(false);
+
+    setBillData({
+      patientId: currentPatientId,
+      bills: [],
+    });
+  } else {
+    // Keep existing bills during refresh
+    setLoading(false);
+    setRefreshing(true);
+  }
+
+  setError(null);
+  setShowPayment(false);
+  setSelectedBill(null);
     const loadBills = async () => {
       try {
         const patientId = Number(currentPatientId);
         if (!Number.isSafeInteger(patientId) || patientId <= 0) {
           throw new Error('Please select a valid patient to view bills.');
         }
-        const data = await getPatientLabBills(patientId, controller.signal);
+        const [labBills, radiologyBills] = await Promise.all([
+          getPatientLabBills(patientId, controller.signal),
+          getPatientRadiologyBills(patientId, controller.signal),
+        ]);
+        const data = [
+          ...labBills.map(bill => ({...bill, kind: 'lab' as const})),
+          ...radiologyBills.map(bill => ({...bill, kind: 'radiology' as const})),
+        ];
         const mapped: LabBillCard[] = data
           .filter(bill => String(bill.patient_id) === String(patientId))
+          .sort((a, b) => {
+            const firstTime = Date.parse(a.bill_date);
+            const secondTime = Date.parse(b.bill_date);
+            const firstValid = Number.isFinite(firstTime);
+            const secondValid = Number.isFinite(secondTime);
+            if (!firstValid) {return secondValid ? 1 : 0;}
+            if (!secondValid) {return -1;}
+            return secondTime - firstTime;
+          })
           .map(bill => {
             const status = bill.payment_status.toUpperCase();
             const insurance = status === 'INSURANCE' || bill.payment_mode?.toUpperCase() === 'INSURANCE';
             return {
               id: String(bill.bill_id),
+              kind: bill.kind,
               orderId: bill.order_id,
               invoiceNumber: bill.bill_no,
               patientId: currentPatientId,
               patientName: '',
               hospital: '',
-              description: `Order: ${bill.order_no}`,
+              description: `${bill.kind === 'radiology' ? 'Radiology' : 'Lab'} · Order: ${bill.order_no}`,
               date: bill.bill_date,
               amount: Number(bill.net_amount),
               paid: Number(bill.paid_amount),
@@ -133,8 +180,11 @@ export default function BillingScreen() {
       } catch (loadError) {
         if (active) {setError(getErrorMessage(loadError, 'Unable to load bills. Please try again.'));}
       } finally {
-        if (active) {setLoading(false);}
-      }
+  if (active) {
+    setLoading(false);
+    setRefreshing(false);
+  }
+}
     };
     loadBills();
     return () => {active = false; controller.abort();};
@@ -167,9 +217,10 @@ export default function BillingScreen() {
   const handleDownloadBill = async (bill: LabBillCard) => {
     if (downloadInProgress.current) {return;}
     downloadInProgress.current = true;
-    setDownloadingBill(bill.id);
+    setDownloadingBill(`${bill.kind}-${bill.id}`);
     try {
-      const name = await downloadLabBill(Number(bill.id), bill.patientId);
+      const download = bill.kind === 'radiology' ? downloadRadiologyBill : downloadLabBill;
+      const name = await download(Number(bill.id), bill.patientId);
       if (mounted.current) {showToast(`${name} saved successfully`);}
     } catch (downloadError) {
       if (mounted.current) {showToast(getErrorMessage(downloadError, 'Unable to download bill. Please try again.'), 'error');}
@@ -228,7 +279,17 @@ export default function BillingScreen() {
       </View>
 
       <ScrollView
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => setRetry(value => value + 1)} tintColor={Colors.primary[600]} />}
+        refreshControl={
+        // <RefreshControl 
+        // refreshing={loading} 
+        // onRefresh={() => setRetry(value => value + 1)} 
+        // tintColor={Colors.primary[600]} />
+        <RefreshControl
+  refreshing={refreshing}
+  onRefresh={() => setRetry(value => value + 1)}
+  tintColor={Colors.primary[600]}
+/>
+      }
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
@@ -271,11 +332,11 @@ export default function BillingScreen() {
           </View>
         ) : (
           <View style={styles.billGrid}>{filteredBills.map(bill => (
-            <View key={bill.id} style={[styles.billCard, singleColumn && styles.fullWidthCard]}>
+            <View key={`${bill.kind}-${bill.id}`} style={[styles.billCard, singleColumn && styles.fullWidthCard]}>
               <View style={styles.cardToolbar}>
                 <View style={styles.documentIcon}><FileText size={23} color="#0866FF" /></View>
-                <TouchableOpacity style={styles.downloadButton} accessibilityRole="button" accessibilityLabel={`Download bill ${bill.invoiceNumber}`} accessibilityState={{disabled: downloadingBill !== null, busy: downloadingBill === bill.id}} disabled={downloadingBill !== null} onPress={() => handleDownloadBill(bill)}>
-                  {downloadingBill === bill.id ? <ActivityIndicator size="small" color="#0866FF" /> : <Download size={20} color="#0866FF" />}
+                <TouchableOpacity style={styles.downloadButton} accessibilityRole="button" accessibilityLabel={`Download bill ${bill.invoiceNumber}`} accessibilityState={{disabled: downloadingBill !== null, busy: downloadingBill === `${bill.kind}-${bill.id}`}} disabled={downloadingBill !== null} onPress={() => handleDownloadBill(bill)}>
+                  {downloadingBill === `${bill.kind}-${bill.id}` ? <ActivityIndicator size="small" color="#0866FF" /> : <Download size={20} color="#0866FF" />}
                 </TouchableOpacity>
               </View>
               <View style={styles.billTop}>

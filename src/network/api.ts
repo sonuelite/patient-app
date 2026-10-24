@@ -5,6 +5,54 @@ export {apiClient} from './client';
 import {normalizePatientStates, PatientStateOption} from '../utils/patientStateOptions';
 import axios from 'axios';
 
+export interface RadiologyCatalogTest {
+  id: number;
+  test_code: string;
+  test_name: string;
+  test_category: number;
+  body_part: string;
+  modality: string;
+  contrast_required: boolean;
+  hsn_code: number | null;
+  price: number;
+  outsourced: boolean;
+  hospital_name: string;
+  external_lab_name: string | null;
+  status: string;
+}
+
+export async function getAllRadiologyTests(signal?: AbortSignal): Promise<RadiologyCatalogTest[]> {
+  const response = await apiClient.get<{
+    success: boolean; message?: string; count: number; data: RadiologyCatalogTest[];
+  }>('/api/v1/patient/all-radiology-tests', {
+    headers: {'x-entity-id': '1'},
+    signal,
+  });
+  if (response.data.success !== true || !Array.isArray(response.data.data)) {
+    throw new Error(response.data.message || 'Unable to load radiology tests');
+  }
+  return response.data.data;
+}
+
+export interface DirectPatientRadiologyOrderInput {
+  patient_id: number;
+  radiology_tests: {test_id: number}[];
+  payment_mode: 'COD';
+  order_date: string;
+}
+
+export async function createDirectPatientRadiologyOrder(input: DirectPatientRadiologyOrderInput) {
+  const response = await apiClient.post<{success: boolean; message?: string}>(
+    '/api/v1/patient/createDirectPatientRadiologyOrder',
+    input,
+    {headers: {'x-entity-id': '1', 'Content-Type': 'application/json'}},
+  );
+  if (response.data?.success !== true) {
+    throw new Error(response.data?.message || 'Unable to create radiology order');
+  }
+  return response.data;
+}
+
 export interface LabCatalogTest {
   id: number;
   test_code: string;
@@ -76,6 +124,26 @@ export async function getPatientLabBills(
   });
   if (response.data.success !== true || !Array.isArray(response.data.data)) {
     throw new Error(response.data.message || 'Unable to load bills');
+  }
+  return response.data.data;
+}
+
+// Radiology bills use the same invoice fields as laboratory bills.
+export type PatientRadiologyBill = PatientLabBill;
+
+export async function getPatientRadiologyBills(
+  patientId: string | number,
+  signal?: AbortSignal,
+): Promise<PatientRadiologyBill[]> {
+  const response = await apiClient.get<{
+    success: boolean; message?: string; count: number; data: PatientRadiologyBill[];
+  }>('/api/v1/patient/radiology-bills', {
+    params: {patient_id: patientId},
+    headers: {'x-entity-id': '1'},
+    signal,
+  });
+  if (response.data.success !== true || !Array.isArray(response.data.data)) {
+    throw new Error(response.data.message || 'Unable to load radiology bills');
   }
   return response.data.data;
 }

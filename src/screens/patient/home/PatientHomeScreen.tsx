@@ -247,6 +247,12 @@ export default function PatientHomeScreen() {
       color: Colors.warning[600],
       route: 'BookTestsScreen',
     },
+    {
+      label: 'Radiology Tests',
+      icon: FlaskConical,
+      color: Colors.warning[600],
+      route: 'BookRadiologyTest',
+    },
     //BookTestsScreen
     {
       label: 'Billing',

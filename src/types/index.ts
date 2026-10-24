@@ -51,6 +51,7 @@ export type RootStackParamList = {
     BillingScreen: undefined;
     VitalsScreen: {patientId: string};
     BookTestsScreen: undefined;
+    BookRadiologyTest: undefined;
 };
 
 export type UserRole = 'patient' | 'doctor' | 'admin';
