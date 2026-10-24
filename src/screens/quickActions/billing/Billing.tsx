@@ -17,7 +17,6 @@ import {
   Receipt,
   FileText,
   Download,
-  CalendarDays,
   CreditCard,
   Smartphone,
   Building,
@@ -204,16 +203,6 @@ export default function BillingScreen() {
     return bill.status === 'insurance';
   });
 
-  const openPayment = (bill: Bill) => {
-    if (bill.outstanding <= 0) {
-      return;
-    }
-
-    setSelectedBill(bill);
-    setPaymentMethod('upi');
-    setShowPayment(true);
-  };
-
   const handleDownloadBill = async (bill: LabBillCard) => {
     if (downloadInProgress.current) {return;}
     downloadInProgress.current = true;
@@ -333,65 +322,14 @@ export default function BillingScreen() {
         ) : (
           <View style={styles.billGrid}>{filteredBills.map(bill => (
             <View key={`${bill.kind}-${bill.id}`} style={[styles.billCard, singleColumn && styles.fullWidthCard]}>
-              <View style={styles.cardToolbar}>
-                <View style={styles.documentIcon}><FileText size={23} color="#0866FF" /></View>
-                <TouchableOpacity style={styles.downloadButton} accessibilityRole="button" accessibilityLabel={`Download bill ${bill.invoiceNumber}`} accessibilityState={{disabled: downloadingBill !== null, busy: downloadingBill === `${bill.kind}-${bill.id}`}} disabled={downloadingBill !== null} onPress={() => handleDownloadBill(bill)}>
+              <Text style={styles.billInvoice}>{bill.invoiceNumber}</Text>
+              <View style={styles.invoiceActions}>
+                <Text style={styles.invoiceDate}>
+                  {moment(bill.date).isValid() ? moment(bill.date).format('DD MMM YYYY') : 'Date unavailable'}
+                </Text>
+                <TouchableOpacity style={styles.downloadButton} accessibilityRole="button" accessibilityLabel={`Download invoice ${bill.invoiceNumber}`} accessibilityState={{disabled: downloadingBill !== null, busy: downloadingBill === `${bill.kind}-${bill.id}`}} disabled={downloadingBill !== null} onPress={() => handleDownloadBill(bill)}>
                   {downloadingBill === `${bill.kind}-${bill.id}` ? <ActivityIndicator size="small" color="#0866FF" /> : <Download size={20} color="#0866FF" />}
                 </TouchableOpacity>
-              </View>
-              <View style={styles.billTop}>
-                <View style={styles.billLeft}>
-                  <Text style={styles.billInvoice}>
-                    {bill.invoiceNumber}
-                  </Text>
-
-                  <Text style={styles.billDesc} numberOfLines={2}>
-                    {bill.description}
-                  </Text>
-
-                </View>
-
-              </View>
-
-              <View style={styles.billBottom}>
-                <View style={styles.billAmounts}>
-                  <View style={styles.amountRow}>
-                    <Text style={styles.amountValue}>
-                      {formatAmount(bill.amount)}
-                    </Text>
-                  </View>
-
-
-                  {bill.outstanding > 0 && (
-                    <View style={styles.amountRow}>
-                      <Text style={styles.amountLabel}>
-                        Outstanding
-                      </Text>
-                      <Text style={styles.amountValueOutstanding}>
-                        {formatAmount(bill.outstanding)}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                {bill.outstanding > 0 && (
-                  <TouchableOpacity
-                    style={styles.payBtn}
-                    onPress={() => openPayment(bill)}
-                    accessibilityRole="button">
-                    <Text style={styles.payBtnText}>Pay Now</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-              <View style={styles.cardFooter}>
-                <CalendarDays size={16} color={Colors.neutral[500]} />
-                <View style={styles.footerDateGroup}>
-                  <Text style={styles.footerDate}>{moment(bill.date).isValid() ? moment(bill.date).format('DD MMM YYYY') : 'Date unavailable'}</Text>
-                  <Text style={styles.footerDate}>{moment(bill.date).isValid() ? moment(bill.date).format('hh:mm A') : ''}</Text>
-                </View>
-                <View style={styles.footerDivider} />
-                {bill.paymentMode.toUpperCase() === 'UPI' ? <Smartphone size={16} color={Colors.neutral[500]} /> : bill.paymentMode.toUpperCase() === 'CASH' ? <Banknote size={16} color={Colors.neutral[500]} /> : <CreditCard size={16} color={Colors.neutral[500]} />}
-                <Text style={styles.footerStatus}>{bill.paymentMode}</Text>
               </View>
             </View>
           ))}</View>
@@ -531,7 +469,8 @@ const styles = StyleSheet.create({
   summaryTotal: {fontSize: 20, fontWeight: '700', color: '#111527', marginTop: 3},
   summaryDivider: {width: 1, height: 40, backgroundColor: '#C5D8F2'},
   billGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-start'},
-  cardToolbar: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4},
+  invoiceActions: {flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6},
+  invoiceDate: {flex: 1, fontSize: 11, color: '#737B91', lineHeight: 16},
   documentIcon: {width: 40, height: 40, borderRadius: 20, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center'},
   downloadButton: {width: 44, height: 44, borderRadius: 22, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center'},
   cardFooter: {flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: 1, borderTopColor: '#EDF0F6', paddingTop: 10},

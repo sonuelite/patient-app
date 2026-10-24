@@ -182,25 +182,63 @@ export interface PatientLabTest {
   download_url: string | null;
 }
 
+// export async function getPatientLabTests(
+//   patientId: string | number,
+//   startDate: string,
+//   endDate: string,
+//   signal?: AbortSignal,
+// ): Promise<PatientLabTest[]> {
+//   const response = await apiClient.get<{
+//     success: boolean;
+//     message?: string;
+//     count: number;
+//     data: PatientLabTest[];
+//   }>('/api/v1/patient/patient-lab-tests', {
+//     params: {patient_id: patientId, start_date: startDate, end_date: endDate},
+//     headers: {'x-entity-id': '1'},
+//     signal,
+//   });
+//   if (response.data.success !== true || !Array.isArray(response.data.data)) {
+//     throw new Error(response.data.message || 'Unable to load lab reports');
+//   }
+//   return response.data.data;
+// }
+
 export async function getPatientLabTests(
   patientId: string | number,
-  startDate: string,
-  endDate: string,
+  startDate?: string,
+  endDate?: string,
   signal?: AbortSignal,
 ): Promise<PatientLabTest[]> {
+  const params: Record<string, string | number> = {
+    patient_id: patientId,
+  };
+
+  if (startDate && endDate) {
+    params.start_date = startDate;
+    params.end_date = endDate;
+  }
+
   const response = await apiClient.get<{
     success: boolean;
     message?: string;
     count: number;
     data: PatientLabTest[];
   }>('/api/v1/patient/patient-lab-tests', {
-    params: {patient_id: patientId, start_date: startDate, end_date: endDate},
+    params,
     headers: {'x-entity-id': '1'},
     signal,
   });
-  if (response.data.success !== true || !Array.isArray(response.data.data)) {
-    throw new Error(response.data.message || 'Unable to load lab reports');
+
+  if (
+    response.data.success !== true ||
+    !Array.isArray(response.data.data)
+  ) {
+    throw new Error(
+      response.data.message || 'Unable to load lab reports',
+    );
   }
+
   return response.data.data;
 }
 
@@ -239,10 +277,21 @@ export async function getPatientRadiologyTests(
   endDate: string,
   signal?: AbortSignal,
 ): Promise<PatientRadiologyTest[]> {
+
+  const params: Record<string, string | number> = {
+    patient_id: patientId,
+  };
+
+  if (startDate && endDate) {
+    params.start_date = startDate;
+    params.end_date = endDate;
+  }
+
   const response = await apiClient.get<{
     success: boolean; message?: string; count: number; data: PatientRadiologyTest[];
   }>('/api/v1/patient/patient-radiology-tests', {
-    params: {patient_id: patientId, start_date: startDate, end_date: endDate},
+    // params: {patient_id: patientId, start_date: startDate, end_date: endDate},
+    params,
     headers: {'x-entity-id': '1'},
     signal,
   });

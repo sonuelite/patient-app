@@ -67,6 +67,7 @@ interface Country {
 
 const AddPatient = ({
   route,
+  navigation,
 }: NativeStackScreenProps<RootStackParamList, 'AddPatient'>) => {
   const [patientType, setPatientType] = useState<PatientType>('Self');
   const [forms, setForms] = useState<Record<PatientType, PatientForm>>(() => ({
@@ -372,6 +373,7 @@ if (patientType === 'Family Member' && !relationOf.trim()) {
       : 'Patient updated successfully'),
   'success',
 );
+    navigation.popTo('FamilyMembers');
   } catch (error) {
     console.log('AddPatient error->',error);
     showToast(getErrorMessage(error, 'Unable to update member'), 'error');
