@@ -85,7 +85,7 @@ const CONSULTATION_TYPES: ConsultationType[] = [
   'video',
   // 'audio',
   // 'physical',
-  'walkin'
+  'walkin',
 ];
 
 const QUICK_REASONS = [
@@ -221,14 +221,14 @@ export default function BookAppointmentScreen() {
   //   new Date(Date.now() + 86400000).toISOString().split('T')[0],
   // );
   const [date, setDate] = useState(() => {
-  const today = new Date();
+    const today = new Date();
 
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, '0');
-  const day = String(today.getDate()).padStart(2, '0');
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
 
-  return `${year}-${month}-${day}`;
-});
+    return `${year}-${month}-${day}`;
+  });
 
   const [time, setTime] = useState<string | null>(null);
 
@@ -254,36 +254,34 @@ export default function BookAppointmentScreen() {
   console.log('selectedDoctor->', selectedDoctor);
 
   const doctorTimeSlots = selectedDoctor?.timeSlots ?? [];
-  const selectedTimeSlot = doctorTimeSlots.find(
-    slot => slot.start === time,
-  );
+  const selectedTimeSlot = doctorTimeSlots.find(slot => slot.start === time);
 
   const isDoctorAvailableOnDate = (value: string) => {
-  const selectedDate = moment(value, 'YYYY-MM-DD', true);
-  const today = moment().startOf('day');
+    const selectedDate = moment(value, 'YYYY-MM-DD', true);
+    const today = moment().startOf('day');
 
-  if (
-    !selectedDate.isValid() ||
-    selectedDate.isBefore(today, 'day') ||
-    !selectedDate.isSame(today, 'month')
-  ) {
-    return false;
-  }
+    if (
+      !selectedDate.isValid() ||
+      selectedDate.isBefore(today, 'day') ||
+      !selectedDate.isSame(today, 'month')
+    ) {
+      return false;
+    }
 
-  const weekday = [
-    'Sunday',
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-  ][selectedDate.day()];
+    const weekday = [
+      'Sunday',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+    ][selectedDate.day()];
 
-  return (selectedDoctor?.availableDays ?? []).some(
-    day => day.trim().toLowerCase() === weekday.toLowerCase(),
-  );
-};
+    return (selectedDoctor?.availableDays ?? []).some(
+      day => day.trim().toLowerCase() === weekday.toLowerCase(),
+    );
+  };
 
   const selectedPatient = patients.find(patient => patient.id === patientId);
 
@@ -370,10 +368,7 @@ export default function BookAppointmentScreen() {
     // }
     if (step === 3) {
       if (!isDoctorAvailableOnDate(date)) {
-        showToast(
-          'Please select an available appointment date',
-          'error',
-        );
+        showToast('Please select an available appointment date', 'error');
         return;
       }
 
@@ -386,9 +381,9 @@ export default function BookAppointmentScreen() {
     //   return;
     // }
     if (step === 4 && !selectedTimeSlot) {
-  showToast('Please select a valid time slot', 'error');
-  return;
-}
+      showToast('Please select a valid time slot', 'error');
+      return;
+    }
 
     if (step === 5 && (loadingPatients || patientsError || !selectedPatient)) {
       showToast('Please select a patient', 'error');
@@ -423,10 +418,7 @@ export default function BookAppointmentScreen() {
       return;
     }
     if (!isDoctorAvailableOnDate(date)) {
-      showToast(
-        'Please select an available appointment date',
-        'error',
-      );
+      showToast('Please select an available appointment date', 'error');
       return;
     }
 
@@ -877,44 +869,43 @@ export default function BookAppointmentScreen() {
         ) : null} */}
 
         {step === 4 ? (
-  <View>
-    <Text style={styles.stepTitle}>Select Time Slot</Text>
+          <View>
+            <Text style={styles.stepTitle}>Select Time Slot</Text>
 
-    {doctorTimeSlots.length === 0 ? (
-        <Text style={styles.emptyText}>
-          No time slots available for this doctor.
-        </Text>
-        ) : (
-          <View style={styles.slotsGrid}>
-            {doctorTimeSlots.map(slot => {
-              const isSelected = time === slot.start;
+            {doctorTimeSlots.length === 0 ? (
+              <Text style={styles.emptyText}>
+                No time slots available for this doctor.
+              </Text>
+            ) : (
+              <View style={styles.slotsGrid}>
+                {doctorTimeSlots.map(slot => {
+                  const isSelected = time === slot.start;
 
-              return (
-                <TouchableOpacity
-                  key={slot.id}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    setTime(slot.start);
-                    setStep(5);
-                  }}
-                  style={[
-                    styles.slot,
-                    isSelected && styles.slotSelected,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.slotText,
-                      isSelected && styles.slotTextSelected,
-                    ]}>
-                    {slot.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+                  return (
+                    <TouchableOpacity
+                      key={slot.id}
+                      activeOpacity={0.7}
+                      onPress={() => {
+                        setTime(slot.start);
+                        setStep(5);
+                      }}
+                      style={[styles.slot, isSelected && styles.slotSelected]}
+                    >
+                      <Text
+                        style={[
+                          styles.slotText,
+                          isSelected && styles.slotTextSelected,
+                        ]}
+                      >
+                        {slot.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
           </View>
-        )}
-      </View>
-    ) : null}
+        ) : null}
 
         {/* Patient */}
 
@@ -1174,27 +1165,7 @@ export default function BookAppointmentScreen() {
               />
             </Card>
 
-            <View style={styles.confirmActions}>
-              {/* <Button
-                label="View Appointment"
-                onPress={handleViewAppointment}
-                variant="primary"
-                size="md"
-              /> */}
-
-              {/* <Button
-                label="Done"
-                onPress={handleDone}
-                variant="outline"
-                size="md"
-              /> */}
-
-              {/* <Button
-              label="Exit"
-              onPress={handleExit}
-              variant="primary"
-              size="md"
-              /> */}
+            {/* <View style={styles.confirmActions}>
               <CustomButton
                 title="Exit"
                 onPress={handleExit}
@@ -1205,10 +1176,30 @@ export default function BookAppointmentScreen() {
                 fontfamily={Fontconstants.SEMIBOLD}
                 bordRadius={scale(12)}
               />
-            </View>
+            </View> */}
           </View>
         ) : null}
       </ScrollView>
+      {step === 9 && (
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              paddingBottom: insets.bottom + Spacing.sm,
+            },
+          ]}
+        >
+          <CustomButton
+            title="Exit"
+            onPress={handleExit}
+            disable={false}
+            bgColor={ColorConstants.BTNCOLOR}
+            fontsize={14}
+            fontfamily={Fontconstants.SEMIBOLD}
+            bordRadius={scale(12)}
+          />
+        </View>
+      )}
 
       {step < 9 ? (
         <View
@@ -1239,12 +1230,22 @@ export default function BookAppointmentScreen() {
             fontsize={14}
             fontfamily={Fontconstants.SEMIBOLD}
             bordRadius={scale(12)}
-            buttonStyle={booking || paying ? styles.actionButtonDisabled : undefined}
+            buttonStyle={
+              booking || paying ? styles.actionButtonDisabled : undefined
+            }
             leftIcon={
               booking || paying ? (
-                <ActivityIndicator size="small" color={ColorConstants.WHITE} style={styles.actionButtonIcon} />
+                <ActivityIndicator
+                  size="small"
+                  color={ColorConstants.WHITE}
+                  style={styles.actionButtonIcon}
+                />
               ) : step === 7 ? (
-                <Check size={20} color={Colors.neutral[0]} style={styles.actionButtonIcon} />
+                <Check
+                  size={20}
+                  color={Colors.neutral[0]}
+                  style={styles.actionButtonIcon}
+                />
               ) : undefined
             }
           />
@@ -1303,7 +1304,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Spacing.base,
-    paddingBottom: 120,
+    // paddingBottom: 120,
+    paddingBottom: Spacing.xl,
   },
   stepTitle: {
     marginBottom: Spacing.md,

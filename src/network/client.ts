@@ -19,6 +19,25 @@ export function createApiClient(getState: () => RootState): AxiosInstance {
     } else if (!config.headers.has('x-entity-id') && selectedEntityId !== null) {
       config.headers.set('x-entity-id', selectedEntityId);
     }
+
+    //     if (__DEV__ && config.url?.includes('patient-visit-history-report')) {
+    //   const token = config.headers.get('Authorization');
+
+    //   console.log('getPatientVisitHistory API:', config.url);
+    //   console.log('Access Token Available:', !!token);
+    //   console.log('Patient ID:', config.url.split('/').pop());
+    //   console.log('Entity ID:', config.headers.get('x-entity-id'));
+    //   console.log('Token Preview:',
+    //     typeof token === 'string'
+    //       ? `${token.slice(0, 20)}...`
+    //       : 'No token',
+    //   );
+    // }
+    if (__DEV__ && config.url?.includes('patient-visit-history-report')) {
+  console.log('Access Token:', accessToken);
+  console.log('Authorization Header:', config.headers.get('Authorization'));
+  console.log('Patient ID:', config.url.split('/').pop());
+}
     return config;
   });
   return client;

@@ -148,6 +148,7 @@ export default function PatientRecordsScreen() {
             visitFilter.endDate,
             controller.signal,
           );
+          console.log('getPatientVisitHistory:-->', data);
           if (active) {
             setVisits(data);
           }
