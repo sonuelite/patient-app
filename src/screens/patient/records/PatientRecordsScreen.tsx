@@ -53,6 +53,7 @@ import {
   canDownloadRadiologyReport,
   downloadLabReport,
   downloadRadiologyReport,
+  downloadConsultationReport,
 } from '../../../utils/downloadLabReport';
 
 const TABS = [
@@ -119,7 +120,7 @@ export default function PatientRecordsScreen() {
     startDate: string;
     endDate: string;
   } | null>(null);
-  const [expandedVisit, setExpandedVisit] = useState<number | null>(null);
+  // const [expandedVisit, setExpandedVisit] = useState<number | null>(null);
   const isPrescription = tab === 'Prescriptions';
   useFocusEffect(
     useCallback(() => {
@@ -134,7 +135,7 @@ export default function PatientRecordsScreen() {
       const controller = new AbortController();
       setVisitsPatientId(currentPatientId);
       setVisits([]);
-      setExpandedVisit(null);
+      // setExpandedVisit(null);
       setVisitsError(null);
       setVisitsLoading(true);
       const load = async () => {
@@ -271,6 +272,55 @@ export default function PatientRecordsScreen() {
     } finally {
       downloadInProgress.current = false;
       setDownloadingLab(null);
+    }
+  };
+
+  const handleDownloadConsultation = async (
+    visit: PatientConsultationVisit,
+  ) => {
+    if (downloadInProgress.current || !currentPatientId) {
+      return;
+    }
+
+    const patientId = currentPatientId;
+    const downloadKey = `consultation-${visit.visit_id}`;
+
+    downloadInProgress.current = true;
+    setDownloadingLab(downloadKey);
+
+    try {
+      const result = await downloadConsultationReport(
+        patientId,
+        visit.visit_id,
+      );
+
+      // Avoid showing a report for another selected patient.
+      if (!mounted.current || activePatientId.current !== patientId) {
+        await ReactNativeBlobUtil.fs.unlink(result.path).catch(() => undefined);
+        return;
+      }
+
+      setViewerError(null);
+      setPageInfo('');
+
+      setReport({
+        path: result.path,
+        title: `Consultation Report - ${visit.doctor_name || 'Doctor'}`,
+        patientId,
+      });
+    } catch (error) {
+      if (mounted.current) {
+        showToast(
+          getErrorMessage(error, 'Unable to download consultation report'),
+          'error',
+        );
+      }
+    } finally {
+      downloadInProgress.current = false;
+
+      if (mounted.current) {
+        setDownloadingLab(null);
+      }
     }
   };
 
@@ -606,7 +656,7 @@ export default function PatientRecordsScreen() {
               <Text style={styles.reportCount}>
                 {visits.length} {visits.length === 1 ? 'report' : 'reports'}
               </Text>
-              {visits.map(visit => (
+              {/* {visits.map(visit => (
                 <Card key={visit.visit_id} style={styles.recordCard}>
                   <TouchableOpacity
                     accessibilityRole="button"
@@ -666,6 +716,34 @@ export default function PatientRecordsScreen() {
                       </Text>
                     </View>
                   </TouchableOpacity>
+                  <TouchableOpacity
+  style={[
+    styles.compactPdfButton,
+    {alignSelf: 'flex-end'},
+  ]}
+  onPress={() => handleDownloadConsultation(visit)}
+  disabled={downloadingLab !== null}
+  accessibilityRole="button"
+  accessibilityLabel={`Download consultation PDF for ${visit.doctor_name}`}
+>
+  {downloadingLab === `consultation-${visit.visit_id}` ? (
+    <ActivityIndicator
+      size="small"
+      color={Colors.neutral[0]}
+    />
+  ) : (
+    <>
+      <Download
+        size={16}
+        color={Colors.neutral[0]}
+      />
+
+      <Text style={styles.labReportDownloadText}>
+        PDF
+      </Text>
+    </>
+  )}
+</TouchableOpacity>
                   {expandedVisit === visit.visit_id && (
                     <View style={styles.dischargeDetails}>
                       <Text style={styles.recordTitle}>
@@ -776,7 +854,129 @@ export default function PatientRecordsScreen() {
                     </View>
                   )}
                 </Card>
-              ))}
+              ))} */}
+              {/* {visits.map(visit => (
+                <Card
+                  key={visit.visit_id}
+                  style={styles.recordCard}
+                  padding={Spacing.sm}
+                >
+                  <View style={styles.recordTop}>
+                    <View
+                      style={[
+                        styles.recordIcon,
+                        styles.compactConsultationIcon,
+                        { backgroundColor: Colors.primary[50] },
+                      ]}
+                    >
+                      <Stethoscope size={16} color={Colors.primary[600]} />
+                    </View>
+
+                    <View style={styles.recordInfo}>
+                      <Text style={styles.compactLabTitle} numberOfLines={1}>
+                        {visit.department_name || 'Consultation'}
+                      </Text>
+
+                      <Text style={styles.recordDesc} numberOfLines={1}>
+                        {visit.doctor_name}
+                      </Text>
+
+                      <Text style={styles.compactLabDate} numberOfLines={1}>
+                        {moment(visit.visit_date).format('DD MMM YYYY')}
+                        {' · '}
+                        {visit.visit_type}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.consultationPdfButton}
+                      onPress={() => handleDownloadConsultation(visit)}
+                      disabled={downloadingLab !== null}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Download consultation PDF for ${visit.doctor_name}`}
+                    >
+                      {downloadingLab === `consultation-${visit.visit_id}` ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.neutral[0]}
+                        />
+                      ) : (
+                        <>
+                          <Download size={16} color={Colors.neutral[0]} />
+                          <Text style={styles.labReportDownloadText}>PDF</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </Card>
+              ))} */}
+              <View style={styles.labGrid}>
+  {visits.map(visit => (
+    <Card
+      key={visit.visit_id}
+      style={[styles.labCard, styles.compactLabCard]}
+      padding={Spacing.sm}
+    >
+      {/* Same heading layout as Lab/Radiology */}
+      <View style={styles.compactLabHeading}>
+        <Stethoscope
+          size={25}
+          color={Colors.primary[600]}
+        />
+
+        <View style={styles.recordInfo}>
+          <Text
+            style={styles.compactLabTitle}
+            numberOfLines={1}
+          >
+            {visit.department_name || 'Consultation'}
+          </Text>
+
+          <Text
+            style={styles.compactLabDate}
+            numberOfLines={1}
+          >
+            {visit.doctor_name}
+          </Text>
+
+          <Text
+            style={styles.compactLabDate}
+            numberOfLines={1}
+          >
+            {moment(visit.visit_date).format('D MMM YYYY')}
+          </Text>
+        </View>
+      </View>
+
+      {/* Exactly the same PDF button as Lab/Radiology */}
+      <TouchableOpacity
+        style={styles.compactPdfButton}
+        hitSlop={4}
+        onPress={() => handleDownloadConsultation(visit)}
+        disabled={downloadingLab !== null}
+        accessibilityRole="button"
+        accessibilityLabel={`Download consultation PDF for ${visit.doctor_name}`}
+      >
+        {downloadingLab === `consultation-${visit.visit_id}` ? (
+          <ActivityIndicator
+            size="small"
+            color={Colors.neutral[0]}
+          />
+        ) : (
+          <>
+            <Download
+              size={16}
+              color={Colors.neutral[0]}
+            />
+
+            <Text style={styles.labReportDownloadText}>
+              PDF
+            </Text>
+          </>
+        )}
+      </TouchableOpacity>
+    </Card>
+  ))}
+</View>
             </>
           ))}
         {/* {tab === 'Lab Reports' &&

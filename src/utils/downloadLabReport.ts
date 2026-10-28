@@ -64,6 +64,39 @@ async function downloadBill(
   return result.name;
 }
 
+export async function downloadConsultationReport(
+  patientId: string | number,
+  visitId: number,
+): Promise<{name: string; path: string}> {
+  if (
+    !Number.isSafeInteger(Number(patientId)) ||
+    Number(patientId) <= 0 ||
+    !Number.isSafeInteger(visitId) ||
+    visitId <= 0
+  ) {
+    throw new Error('Valid patient ID and visit ID are required');
+  }
+
+  const entityId = String(
+    store.getState().auth.selectedEntityId ?? '1',
+  );
+
+  const url = apiClient.getUri({
+    url: `/api/v1/patient/patient-consultation-report/${encodeURIComponent(
+      String(patientId),
+    )}/${visitId}`,
+  });
+
+  const name = `ConsultationReport-${patientId}-${visitId}-${Date.now()}.pdf`;
+
+  return downloadPdfFile(
+    url,
+    name,
+    entityId,
+    'consultation report',
+  );
+}
+
 async function downloadPdfFile(
   url: string,
   name: string,
