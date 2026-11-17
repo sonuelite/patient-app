@@ -253,9 +253,22 @@ export default function BookAppointmentScreen() {
   const selectedDoctor = doctors.find(doctor => doctor.id === selectedDoctorId);
   console.log('selectedDoctor->', selectedDoctor);
 
-  const doctorTimeSlots = selectedDoctor?.timeSlots ?? [];
-  const selectedTimeSlot = doctorTimeSlots.find(slot => slot.start === time);
+  const selectedWeekday = moment(date, 'YYYY-MM-DD').format('dddd');
 
+  const doctorTimeSlots = selectedDoctor?.timeSlots ?? [];
+
+  // Filter slots according to selected weekday
+  const availableTimeSlots = doctorTimeSlots.filter(slot =>
+    (slot.days ?? []).some(
+      day => day.trim().toLowerCase() === selectedWeekday.toLowerCase(),
+    ),
+  );
+
+  const selectedTimeSlot = availableTimeSlots.find(slot => slot.start === time);
+  // console.log('Selected Date:', date);
+  // console.log('Selected Weekday:', selectedWeekday);
+
+  console.log('Doctor Time Slots:', JSON.stringify(doctorTimeSlots, null, 2));
   const isDoctorAvailableOnDate = (value: string) => {
     const selectedDate = moment(value, 'YYYY-MM-DD', true);
     const today = moment().startOf('day');
@@ -284,35 +297,6 @@ export default function BookAppointmentScreen() {
   };
 
   const selectedPatient = patients.find(patient => patient.id === patientId);
-
-  // const days = useMemo(
-  //   () =>
-  //     Array.from({length: 7}, (_, index) => {
-  //       const currentDate = new Date(
-  //         Date.now() + index * 86400000,
-  //       );
-
-  //       return {
-  //         date: currentDate
-  //           .toISOString()
-  //           .split('T')[0],
-
-  //         label:
-  //           index === 0
-  //             ? 'Today'
-  //             : index === 1
-  //               ? 'Tomorrow'
-  //               : currentDate.toLocaleDateString(
-  //                   'en-US',
-  //                   {
-  //                     weekday: 'short',
-  //                     day: 'numeric',
-  //                   },
-  //                 ),
-  //       };
-  //     }),
-  //   [],
-  // );
 
   const filteredDoctors = useMemo(() => {
     if (!department) {
@@ -353,19 +337,6 @@ export default function BookAppointmentScreen() {
       return;
     }
 
-    // if (step === 4 && !time) {
-    //   showToast(
-    //     'Please select a time slot',
-    //     'error',
-    //   );
-    //   return;
-    // }
-    // Step 4 (Time) is hidden. Step 5 is Patient.
-    // if (step === 3) {
-    //   // setStep(5);
-    //   setStep(4);
-    //   return;
-    // }
     if (step === 3) {
       if (!isDoctorAvailableOnDate(date)) {
         showToast('Please select an available appointment date', 'error');
@@ -376,10 +347,6 @@ export default function BookAppointmentScreen() {
       return;
     }
 
-    // if (step === 4 && !time) {
-    //   showToast('Please select a time slot', 'error');
-    //   return;
-    // }
     if (step === 4 && !selectedTimeSlot) {
       showToast('Please select a valid time slot', 'error');
       return;
@@ -404,17 +371,15 @@ export default function BookAppointmentScreen() {
     if (bookingPending.current || bookedAppointment) {
       return;
     }
-    // if (!selectedDoctor || !selectedPatient || !time || !reason.trim() ||
-    //     !accessToken || entityId === null) {
-    //   showToast('Appointment details are incomplete', 'error');
-    //   return;
-    // }
+
     if (!selectedDoctor) {
       showToast('Please select a doctor', 'error');
       return;
     }
     if (!selectedTimeSlot) {
-      showToast('Please select an appointment time slot', 'error');
+      showToast(`No valid time slot selected for ${selectedWeekday}`, 'error');
+      setTime(null);
+      setStep(4);
       return;
     }
     if (!isDoctorAvailableOnDate(date)) {
@@ -472,16 +437,11 @@ export default function BookAppointmentScreen() {
       );
       return;
     }
-    // Convert the displayed 12-hour slot to the API's HH:mm format.
-    const [clock, period] = time.split(' ');
-    const [hours, minutes] = clock.split(':').map(Number);
-    const hour24 = (hours % 12) + (period === 'PM' ? 12 : 0);
-    const appointmentTime =
-      String(hour24).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+
     bookingPending.current = true;
     setBooking(true);
     setBookingError(null);
-    console.log('selectedPatient->', selectedPatient);
+    // console.log('selectedPatient->', selectedPatient);
     try {
       const result = await bookAppointment({
         patientId: Number(selectedPatient.id),
@@ -504,11 +464,12 @@ export default function BookAppointmentScreen() {
         paidAmount: 0,
         remarks: '',
       });
-      console.log('bookAppointment result->', result);
+      // console.log('bookAppointment result->', result);
       setBookedAppointment(result);
       setStep(8);
       showToast('Appointment booked successfully', 'success');
     } catch (error: unknown) {
+      // console.log('bookAppointment error->', error);
       setBookingError(
         getErrorMessage(error, 'Unable to book appointment. Please try again.'),
       );
@@ -566,18 +527,6 @@ export default function BookAppointmentScreen() {
     }
   };
 
-  // const handleViewAppointment = () => {
-  //   navigation.navigate('PatientTabs', {
-  //     screen: 'Appointments',
-  //   });
-  // };
-
-  // const handleDone = () => {
-  //   navigation.navigate('PatientTabs', {
-  //     screen: 'Home',
-  //   });
-  // };
-
   const handleExit = () => {
     navigation.navigate('PatientTabs', {
       screen: 'index',
@@ -586,39 +535,6 @@ export default function BookAppointmentScreen() {
 
   return (
     <View style={styles.container}>
-      {/* <View
-        style={[
-          styles.header,
-          {
-            paddingTop:
-              insets.top + Spacing.md,
-          },
-        ]}>
-        <View style={styles.headerRow}>
-          {step < 9 ? (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleBackPress}
-              style={styles.backButton}>
-              <ChevronLeft
-                size={24}
-                color={Colors.neutral[900]}
-              />
-            </TouchableOpacity>
-          ) : null}
-
-          <Text style={styles.title}>
-            Book Appointment
-          </Text>
-        </View>
-
-        {step < 9 ? (
-          <Stepper
-            steps={STEPS}
-            current={step}
-          />
-        ) : null}
-      </View> */}
       <View style={[styles.header, { paddingTop: insets.top + Spacing.md }]}>
         <View style={styles.headerRow}>
           {step < 9 ? (
@@ -776,50 +692,10 @@ export default function BookAppointmentScreen() {
 
         {/* Date */}
 
-        {/* {step === 3 ? (
-          <View>
-            <Text style={styles.stepTitle}>
-              Select Date
-            </Text>
-                <Calendar
-                  selected={date}
-                  initialScrollX={calendarScrollX.current}
-                  onScrollXChange={x => {
-                    calendarScrollX.current = x;
-                  }}
-                  onSelectDate={selectedDate => {
-                    setDate(selectedDate);
-                    setTime(null);
-                    setStep(4);
-                  }}
-                />
-          </View>
-        ) : null} */}
-        {/* <View style={{display: step === 3 ? 'flex' : 'none'}}>
-  <Text style={styles.stepTitle}>Select Date</Text>
-
-  <Calendar
-    selected={date}
-    onSelectDate={selectedDate => {
-      setDate(selectedDate);
-      setTime(null);
-      setStep(4);
-    }}
-  />
-</View> */}
         {/* Keep the date in screen state, but reset scroll responders on return. */}
         {step === 3 ? (
           <View>
             <Text style={styles.stepTitle}>Select Date</Text>
-            {/* <Calendar
-              selected={date}
-              onSelectDate={selectedDate => {
-                setDate(selectedDate);
-                setTime(null);
-                setStep(4);
-                // setStep(5);
-              }}
-            /> */}
             <Calendar
               selected={date}
               availableDays={selectedDoctor?.availableDays ?? []}
@@ -834,51 +710,18 @@ export default function BookAppointmentScreen() {
 
         {/* Time */}
 
-        {/* {step === 4 ? (
-          <View>
-            <Text style={styles.stepTitle}>
-              Select Time Slot
-            </Text>
-
-            <View style={styles.slotsGrid}>
-              {TIME_SLOTS.map(slot => (
-                <TouchableOpacity
-                  key={slot}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    setTime(slot);
-                    setStep(5);
-                  }}
-                  style={[
-                    styles.slot,
-                    time === slot &&
-                      styles.slotSelected,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.slotText,
-                      time === slot &&
-                        styles.slotTextSelected,
-                    ]}>
-                    {slot}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        ) : null} */}
-
         {step === 4 ? (
           <View>
             <Text style={styles.stepTitle}>Select Time Slot</Text>
 
-            {doctorTimeSlots.length === 0 ? (
+            {availableTimeSlots.length === 0 ? (
               <Text style={styles.emptyText}>
-                No time slots available for this doctor.
+                No time slots available on {selectedWeekday}. Please select
+                another date.
               </Text>
             ) : (
               <View style={styles.slotsGrid}>
-                {doctorTimeSlots.map(slot => {
+                {availableTimeSlots.map(slot => {
                   const isSelected = time === slot.start;
 
                   return (
@@ -1164,19 +1007,6 @@ export default function BookAppointmentScreen() {
                 value={bookedAppointment?.patient_name || '-'}
               />
             </Card>
-
-            {/* <View style={styles.confirmActions}>
-              <CustomButton
-                title="Exit"
-                onPress={handleExit}
-                disable={false}
-                //   topHeight={30}
-                bgColor={ColorConstants.BTNCOLOR}
-                fontsize={14}
-                fontfamily={Fontconstants.SEMIBOLD}
-                bordRadius={scale(12)}
-              />
-            </View> */}
           </View>
         ) : null}
       </ScrollView>

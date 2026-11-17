@@ -98,6 +98,10 @@ export default function FindDoctorScreen() {
     try {
       const result = await getAllDoctors(entityId, controller.signal);
       console.log('Doctors fetched:', result);
+      console.log(
+  'Doctor Time Slots:',
+  JSON.stringify(result[0].time_slots, null, 2),
+);
       if (!controller.signal.aborted) {
         dispatch(setDoctors(result.map(mapPatientDoctor)));
       }

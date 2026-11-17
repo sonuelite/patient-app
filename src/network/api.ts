@@ -654,6 +654,7 @@ export interface DoctorTimeSlot {
   start: string;
   end: string;
   label: string;
+  days: string[];
 }
 export interface PatientDoctor {
   about?: string | null;
