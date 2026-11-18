@@ -242,7 +242,8 @@ export default function PatientHomeScreen() {
     //   route: 'records',
     // },
     {
-      label: 'Book Tests',
+      // label: 'Book Tests',
+      label: 'Lab Tests',
       icon: FlaskConical,
       color: Colors.warning[600],
       route: 'BookTestsScreen',

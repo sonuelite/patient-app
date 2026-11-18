@@ -1130,3 +1130,44 @@ export async function getPatientVisitHistory(
   }
   return data.visits;
 }
+
+
+// export const registerPatientByVoice = async (
+
+//   paragraph: string,
+//   accessToken: string,
+// ) => {
+//   const response = await axios.post(
+//     'https://aihims.zynotechnologies.com/mobile/register-patient',
+//     {
+//       paragraph,
+//     },
+//     {
+//       headers: {
+//         Accept: 'application/json',
+//         'Content-Type': 'application/json',
+//         Authorization: `Bearer ${accessToken}`,
+//       },
+//     },
+//   );
+
+//   return response.data;
+// };
+
+export const registerPatientByVoice = async (paragraph: string) => {
+  const response = await axios.post(
+    'https://aihims.zynotechnologies.com/mobile/register-patient',
+    {
+      paragraph,
+    },
+    {
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      timeout: 30000,
+    },
+  );
+
+  return response.data;
+};

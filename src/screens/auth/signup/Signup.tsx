@@ -1,12 +1,21 @@
 import {
   KeyboardAvoidingView,
+  PermissionsAndroid,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
-import React, { useState } from 'react';
+// import React, { useState } from 'react';
+import React, {useEffect, useRef, useState} from 'react';
+import Voice, {
+  SpeechErrorEvent,
+  SpeechResultsEvent,
+} from '@react-native-voice/voice';
+
+import {Mic, Square} from 'lucide-react-native';
 import { scale } from '../../../utils/scale';
 
 import {
@@ -24,7 +33,7 @@ import { Fontconstants } from '../../../constants/fontConstants';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../types';
-import { registerPatient } from '../../../network/api';
+import { registerPatient,registerPatientByVoice} from '../../../network/api';
 import { showToast } from '../../../utils/toast';
 import axios from 'axios';
 import { sessionFromLogin } from '../../../types/auth';
@@ -39,6 +48,13 @@ const Signup = () => {
   const navigation = useNavigation<SignupScreenNavigationProp>();
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
+  const [isListening, setIsListening] = useState(false);
+  const [speechText, setSpeechText] = useState('');
+  const [isSendingSpeech, setIsSendingSpeech] = useState(false);
+
+  const speechTextRef = useRef('');
+  const isStoppingRef = useRef(false);
+  const speechSubmittedRef = useRef(false);
 
   const [form, setForm] = useState({
     // name: '',
@@ -55,21 +71,173 @@ const Signup = () => {
   const update = (key: string, value: string) =>
     setForm(prev => ({ ...prev, [key]: value }));
 
-  //   const handleNext = () => {
-  //     // if (!form.name || !form.dob || !form.mobile) {
-  //     if (
-  //       !form.firstName ||
-  //       !form.lastName ||
-  //       !form.dob ||
-  //       !form.mobile ||
-  //       !form.password
-  //     ) {
-  //       console.log('Please fill all required fields');
-  //       return;
-  //     }
 
-  //     handleSubmit();
-  //   };
+
+
+
+
+
+// First effect: Handle voice recognition events
+useEffect(() => {
+  Voice.onSpeechResults = (event: SpeechResultsEvent) => {
+    const text = event.value?.[0] || '';
+
+    if (text) {
+      speechTextRef.current = text;
+      setSpeechText(text);
+
+      console.log('Recognized Speech:', text);
+    }
+  };
+
+  Voice.onSpeechError = (error: SpeechErrorEvent) => {
+    console.log('Speech recognition error:', error);
+
+    setIsListening(false);
+
+    if (!isStoppingRef.current) {
+      showToast('Speech recognition failed', 'error');
+    }
+  };
+
+  Voice.onSpeechEnd = () => {
+    console.log('Microphone stopped automatically');
+    setIsListening(false);
+  };
+
+  return () => {
+    Voice.destroy()
+      .then(() => Voice.removeAllListeners())
+      .catch(console.log);
+  };
+}, []);
+
+// Second effect: Send recognized speech automatically
+useEffect(() => {
+  if (
+    isListening ||
+    !speechText.trim() ||
+    speechSubmittedRef.current ||
+    isSendingSpeech
+  ) {
+    return;
+  }
+
+  speechSubmittedRef.current = true;
+
+  const submitSpeech = async () => {
+    console.log('Automatically sending speech:', speechText);
+
+    const response = await sendSpeechToAPI(speechText.trim());
+
+    if (!response) {
+      speechSubmittedRef.current = false;
+    }
+  };
+
+  submitSpeech();
+}, [isListening, speechText, isSendingSpeech]);
+
+
+const startListening = async () => {
+  try {
+    if (Platform.OS === 'android') {
+      const hasPermission = await PermissionsAndroid.check(
+        PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+      );
+
+      console.log('Has microphone permission:', hasPermission);
+
+      if (!hasPermission) {
+        const result = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+          {
+            title: 'Microphone Permission',
+            message: 'Allow microphone access for speech recognition.',
+            buttonPositive: 'Allow',
+            buttonNegative: 'Cancel',
+          },
+        );
+
+        console.log('Permission result:', result);
+
+        if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+          showToast(
+            result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
+              ? 'Enable microphone permission from app settings'
+              : 'Microphone permission denied',
+            'error',
+          );
+          return;
+        }
+      }
+    }
+
+    if (!(await Voice.isAvailable())) {
+      showToast(
+        'Speech recognition is unavailable. Enable a speech recognition service in device settings.',
+        'error',
+      );
+      return;
+    }
+
+speechTextRef.current = '';
+setSpeechText('');
+isStoppingRef.current = false;
+speechSubmittedRef.current = false;
+    
+
+    await Voice.start('en-IN', {REQUEST_PERMISSIONS_AUTO: false});
+
+    setIsListening(true);
+
+    console.log('Microphone started successfully');
+  } catch (error) {
+    console.log('Speech recognition start error:', error);
+    setIsListening(false);
+    showToast(
+      error instanceof Error
+        ? error.message
+        : 'Unable to start speech recognition',
+      'error',
+    );
+  }
+};
+
+const stopListening = async () => {
+  try {
+    isStoppingRef.current = true;
+
+    await Voice.stop();
+    setIsListening(false);
+
+    const finalText = speechTextRef.current.trim();
+
+    console.log('Final Speech Text:', finalText);
+
+    if (!finalText) {
+      showToast('No speech detected', 'error');
+      return;
+    }
+
+    const response = await sendSpeechToAPI(finalText);
+
+    if (!response) {
+      return;
+    }
+
+    console.log(
+      'AI Patient Registration Response:',
+      JSON.stringify(response, null, 2),
+    );
+
+    // Next: populate registration fields using response data.
+  } catch (error) {
+    console.log('Stop listening error:', error);
+  } finally {
+    isStoppingRef.current = false;
+  }
+};
 
   const handleNext = () => {
     const mobileNumber = form.mobile.replace(/\D/g, '');
@@ -105,19 +273,7 @@ const Signup = () => {
 
     handleSubmit();
   };
-  //   const handleSubmit = () => {
-  //     const patient = {
-  //       //   name: form.name,
-  //       firstName: form.firstName,
-  //       lastName: form.lastName,
-  //       dob: form.dob,
-  //       gender: form.gender,
-  //       mobile: form.mobile,
-  //       email: form.email,
-  //       password: form.password,
-  //     };
-  //     navigation.navigate('Otp');
-  //   };
+
   const handleSubmit = async () => {
     try {
       setLoading(true);
@@ -151,33 +307,101 @@ const Signup = () => {
       // navigation.navigate('Otp');
     } catch (error: any) {
       // console.log('Full registration error:', error);
-
-      // if (error instanceof Error) {
-      //   console.log('Error message:', error.message);
-      // }
-
-      // if (axios.isAxiosError(error)) {
-      //   console.log('Axios code:', error.code);
-      //   console.log('Request URL:', error.config?.url);
-      //   console.log('HTTP status:', error.response?.status);
-      //   console.log('Server response:', error.response?.data);
-      // }
-
-      // showToast(
-      //   axios.isAxiosError(error)
-      //     ? error.response?.data?.message ||
-      //         error.message ||
-      //         'Patient registration failed'
-      //     : error instanceof Error
-      //       ? error.message
-      //       : 'Patient registration failed',
-      //   'error',
-      // );
       showToast(error.response?.data?.message, 'error');
     } finally {
       setLoading(false);
     }
   };
+
+const formatDOB = (dob: string) => {
+  if (!dob) return '';
+
+  // Already YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
+    return dob;
+  }
+
+  // Convert DD/MM/YYYY to YYYY-MM-DD
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(dob)) {
+    const [day, month, year] = dob.split('/');
+    return `${year}-${month}-${day}`;
+  }
+
+  return '';
+};
+
+const sendSpeechToAPI = async (paragraph: string) => {
+  try {
+    setIsSendingSpeech(true);
+
+    console.log('Sending Speech Paragraph:', paragraph);
+
+    const response = await registerPatientByVoice(paragraph);
+
+    console.log(
+      'Voice Registration API Response:',
+      JSON.stringify(response, null, 2),
+    );
+
+    if (response?.success === false) {
+      showToast(
+        response?.message || 'Failed to process voice details',
+        'error',
+      );
+      return null;
+    }
+
+    // Extract patient details from API response
+    const patient = response?.data ?? response;
+
+    const genderValue = String(patient?.gender || '').toLowerCase();
+
+    // Automatically fill registration form
+    setForm(prev => ({
+      ...prev,
+
+      firstName: patient?.first_name || prev.firstName,
+
+      lastName: patient?.last_name || prev.lastName,
+
+      mobile: patient?.phone
+        ? String(patient.phone)
+        : prev.mobile,
+
+      email: patient?.email || prev.email,
+
+      gender:
+        genderValue === 'male'
+          ? 'Male'
+          : genderValue === 'female'
+            ? 'Female'
+            : genderValue === 'other'
+              ? 'Other'
+              : prev.gender,
+
+      dob: formatDOB(patient?.dob || '') || prev.dob,
+    }));
+
+    showToast('Patient details filled successfully', 'success');
+
+    return response;
+  } catch (error: any) {
+    console.log(
+      'Voice Registration API Error:',
+      error?.response?.data || error?.message,
+    );
+
+    showToast(
+      error?.response?.data?.message ||
+        'Failed to process voice details',
+      'error',
+    );
+
+    return null;
+  } finally {
+    setIsSendingSpeech(false);
+  }
+};
 
   return (
     <View
@@ -199,6 +423,57 @@ const Signup = () => {
         >
           <View style={styles.stepContent}>
             <Text style={styles.stepTitle}>Basic Details</Text>
+            <View style={styles.speechContainer}>
+  <Text style={styles.speechTitle}>
+    Voice Registration
+  </Text>
+
+  <Text style={styles.speechSubtitle}>
+    Speak your details using the microphone
+  </Text>
+
+  <TouchableOpacity
+    style={[
+      styles.micButton,
+      isListening && styles.micButtonActive,
+    ]}
+    onPress={
+      isListening ? stopListening : startListening
+    }
+    disabled={isSendingSpeech || loading}
+    activeOpacity={0.8}
+  >
+    {isListening ? (
+      <Square
+        size={24}
+        color="#FFFFFF"
+        fill="#FFFFFF"
+      />
+    ) : (
+      <Mic size={28} color="#FFFFFF" />
+    )}
+  </TouchableOpacity>
+
+  <Text style={styles.speechStatus}>
+    {isSendingSpeech
+      ? 'Sending speech...'
+      : isListening
+        ? 'Listening... Tap to stop'
+        : 'Tap microphone to start'}
+  </Text>
+
+  {speechText ? (
+    <View style={styles.transcriptBox}>
+      <Text style={styles.transcriptLabel}>
+        Recognized Speech
+      </Text>
+
+      <Text style={styles.transcriptText}>
+        {speechText}
+      </Text>
+    </View>
+  ) : null}
+</View>
             <Input
               label="First Name *"
               value={form.firstName}
@@ -300,4 +575,68 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xxxl,
   },
   stepContent: { paddingTop: Spacing.md },
+  speechContainer: {
+  backgroundColor: '#FFFFFF',
+  borderRadius: scale(14),
+  padding: scale(18),
+  marginBottom: Spacing.md,
+  alignItems: 'center',
+  borderWidth: 1,
+  borderColor: '#E2E8F0',
+},
+
+speechTitle: {
+  fontSize: scale(16),
+  fontWeight: '700',
+  color: '#0F172A',
+},
+
+speechSubtitle: {
+  fontSize: scale(12),
+  color: '#64748B',
+  textAlign: 'center',
+  marginTop: scale(5),
+  marginBottom: scale(16),
+},
+
+micButton: {
+  width: scale(60),
+  height: scale(60),
+  borderRadius: scale(30),
+  backgroundColor: '#2563EB',
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+
+micButtonActive: {
+  backgroundColor: '#DC2626',
+},
+
+speechStatus: {
+  fontSize: scale(12),
+  fontWeight: '500',
+  color: '#475569',
+  marginTop: scale(12),
+},
+
+transcriptBox: {
+  width: '100%',
+  backgroundColor: '#F8FAFC',
+  borderRadius: scale(10),
+  padding: scale(12),
+  marginTop: scale(14),
+},
+
+transcriptLabel: {
+  fontSize: scale(12),
+  fontWeight: '600',
+  color: '#475569',
+  marginBottom: scale(6),
+},
+
+transcriptText: {
+  fontSize: scale(13),
+  color: '#0F172A',
+  lineHeight: scale(20),
+},
 });
