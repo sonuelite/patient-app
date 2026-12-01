@@ -404,7 +404,7 @@ export default function PatientRecordsScreen() {
             filter?.endDate,
             controller.signal,
           );
-
+          console.log('getPatientLabTests:-->', data);
           if (active) {
             setMyLabs(data);
           }

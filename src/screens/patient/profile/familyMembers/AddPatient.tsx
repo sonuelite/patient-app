@@ -1,10 +1,14 @@
-import {
+﻿import {
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  PermissionsAndroid, 
+  Platform, 
+  ActivityIndicator
 } from 'react-native';
+import Geolocation from 'react-native-geolocation-service';
 import React, { useEffect, useState } from 'react';
 import {addFamilyMember, editFamilyMember, getAllActiveCountry, getCityByStateId, getStatesByCountryId} from '../../../../network/api';
 import {getErrorMessage} from '../../../../utils/apiError';
@@ -44,6 +48,7 @@ import {
   Shield,
   FileUp,
   FileText,
+   MapPin,
 } from 'lucide-react-native';
 import { ColorConstants } from '../../../../constants/colorConstants';
 import { Fontconstants } from '../../../../constants/fontConstants';
@@ -219,6 +224,212 @@ const AddPatient = ({
     return () => controller.abort();
   }, [stateId, patientType, cityRetry]);
 
+  const [locationLoading, setLocationLoading] = useState(false);
+
+const normalize = (value?: string) =>
+  (value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+const findByName = <T extends {name: string}>(
+  items: T[],
+  name: string,
+): T | undefined => {
+  const exact = items.find(
+    item => normalize(item.name) === normalize(name),
+  );
+
+  return exact;
+};
+
+const getCurrentLocation = async () => {
+  if (locationLoading) return;
+
+  setLocationLoading(true);
+
+  try {
+    if (Platform.OS === 'android') {
+      const permission = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+      );
+
+      if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+        showToast('Location permission denied', 'error');
+        return;
+      }
+    }
+
+    const coordinates = await new Promise<{
+      latitude: number;
+      longitude: number;
+    }>((resolve, reject) => {
+      // Geolocation.getCurrentPosition(
+      //   position => resolve(position.coords),
+      //   error => reject(error),
+      //   {
+      //     enableHighAccuracy: true,
+      //     timeout: 20000,
+      //     maximumAge: 10000,
+      //   },
+      // );
+      Geolocation.getCurrentPosition(
+  position => {
+    console.log('GPS SUCCESS:', position.coords);
+    resolve(position.coords);
+  },
+  error => {
+    console.log('GPS ERROR:', {
+      code: error.code,
+      message: error.message,
+    });
+    reject(error);
+  },
+  {
+    enableHighAccuracy: true,
+    timeout: 30000,
+    maximumAge: 10000,
+    showLocationDialog: true,
+    forceRequestLocation: true,
+  },
+);
+    });
+
+    const {latitude, longitude} = coordinates;
+    console.log('Current Coordinates:', {
+  latitude,
+  longitude,
+});
+
+const url =
+  `https://nominatim.openstreetmap.org/reverse` +
+  `?format=jsonv2` +
+  `&lat=${latitude}` +
+  `&lon=${longitude}` +
+  `&addressdetails=1` +
+  `&zoom=18`;
+
+console.log('Reverse geocoding request started');
+
+const response = await fetch(url, {
+  method: 'GET',
+  headers: {
+    Accept: 'application/json',
+    'User-Agent': 'ZynoHIMS-PatientApp/1.0 (contact: support@your-real-domain.com)',
+  },
+});
+
+const responseText = await response.text();
+
+console.log('GEOCODING STATUS:', response.status);
+console.log('GEOCODING RESPONSE:', responseText);
+
+if (!response.ok) {
+  throw new Error(
+    `Reverse geocoding failed with HTTP ${response.status}`,
+  );
+}
+
+const result = JSON.parse(responseText);
+    console.log('Location API Response:', JSON.stringify(result, null, 2));
+    const location = result.address || {};
+
+    const countryName = location.country || '';
+    const stateName = location.state || '';
+    const cityName =
+      location.city ||
+      location.town ||
+      location.village ||
+      location.municipality ||
+      '';
+    const areaName =
+      location.suburb ||
+      location.neighbourhood ||
+      location.residential ||
+      location.city_district ||
+      '';
+
+    const fullAddress = result.display_name || '';
+
+    // Match country against your backend country list.
+    const countryOptions =
+      countries.length > 0
+        ? countries
+        : await getAllActiveCountry();
+
+    const matchedCountry = countryOptions.find(
+      item =>
+        normalize(item.countryss_name) === normalize(countryName),
+    );
+
+    let matchedStateId = '';
+    let matchedCityId = '';
+
+    if (matchedCountry?.countryss_id) {
+      const countryKey = String(matchedCountry.countryss_id);
+
+      const stateOptions = await getStatesByCountryId(countryKey);
+
+      const matchedState = findByName(stateOptions, stateName);
+
+      if (matchedState) {
+        matchedStateId = String(matchedState.id);
+
+        const cityOptions = await getCityByStateId(matchedStateId);
+
+        const matchedCity = cityOptions.find(
+          item =>
+            normalize(item.city_name) === normalize(cityName),
+        );
+
+        if (matchedCity) {
+          matchedCityId = String(matchedCity.city_id);
+        }
+      }
+    }
+
+    console.log('Matched Location IDs:', {
+  countryId: matchedCountry?.countryss_id,
+  stateId: matchedStateId,
+  cityId: matchedCityId,
+});
+    // Update the active Self / Family Member form together.
+    setForms(previous => ({
+      ...previous,
+      [patientType]: {
+        ...previous[patientType],
+        address: fullAddress,
+        country: countryName,
+        countryId: matchedCountry
+          ? String(matchedCountry.countryss_id)
+          : '',
+        state: stateName,
+        stateId: matchedStateId,
+        city: cityName,
+        cityId: matchedCityId,
+        area: areaName,
+        pincode: location.postcode || '',
+      },
+    }));
+
+    showToast(
+      matchedCountry && matchedStateId && matchedCityId
+        ? 'Address filled successfully'
+        : 'Location found. Please verify country, state and city.',
+      'success',
+    );
+} catch (error: any) {
+  console.log('LOCATION ERROR CODE:', error?.code);
+  console.log('LOCATION ERROR MESSAGE:', error?.message);
+  console.log('FULL LOCATION ERROR:', error);
+
+  showToast(
+    error?.message || 'Unable to get current location',
+    'error',
+  );
+} finally {
+    setLocationLoading(false);
+  }
+};
 
   const handlePdfUpload = async () => {
     try {
@@ -471,16 +682,34 @@ if (patientType === 'Family Member' && !relationOf.trim()) {
 
         {/* Address */}
 
-        <Text style={styles.sectionTitle}>Address</Text>
+<Text style={styles.sectionTitle}>Address</Text>
 
-        <Card style={styles.formCard}>
-          <Input
-            label="Address"
-            value={address}
-            onChangeText={setAddress}
-            placeholder="Street address"
-            multiline
-          />
+<Card style={styles.formCard}>
+  <TouchableOpacity
+    style={styles.locationButton}
+    onPress={getCurrentLocation}
+    disabled={locationLoading || saving}
+    activeOpacity={0.8}>
+    {locationLoading ? (
+      <ActivityIndicator size="small" color="#2563EB" />
+    ) : (
+      <MapPin size={20} color="#2563EB" />
+    )}
+
+    <Text style={styles.locationButtonText}>
+      {locationLoading
+        ? 'Fetching current location...'
+        : 'Use Current Location'}
+    </Text>
+  </TouchableOpacity>
+
+  <Input
+    label="Address"
+    value={address}
+    onChangeText={setAddress}
+    placeholder="Street address"
+    multiline
+  />
 
           {/* COUNTRY DROPDOWN */}
 
@@ -924,4 +1153,22 @@ const styles = StyleSheet.create({
     color: Colors.neutral[500],
     marginTop: 2,
   },
+  locationButton: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 10,
+  borderWidth: 1,
+  borderColor: '#2563EB',
+  backgroundColor: '#EFF6FF',
+  borderRadius: 10,
+  paddingVertical: 13,
+  marginBottom: 16,
+},
+
+locationButtonText: {
+  fontSize: 14,
+  fontWeight: '600',
+  color: '#2563EB',
+},
 });
