@@ -1171,3 +1171,76 @@ export const registerPatientByVoice = async (paragraph: string) => {
 
   return response.data;
 };
+
+export interface PatientPredictionResponse {
+  success: boolean;
+  message: string;
+
+  patient: {
+    patient_id: number;
+    uhid: string;
+    first_name: string;
+    last_name: string;
+    gender: string;
+    date_of_birth: string;
+  };
+
+  vitals: {
+    latest: {
+      date: string | null;
+      count: number;
+      data: Record<string, unknown>[];
+    };
+    previous: {
+      date: string | null;
+      count: number;
+      data: Record<string, unknown>[];
+    };
+    history: Record<string, unknown>[];
+  };
+
+  laboratory: {
+    count: number;
+    data: Record<string, unknown>[];
+  };
+
+  radiology: {
+    count: number;
+    data: Record<string, unknown>[];
+  };
+}
+
+export async function getPatientPrediction(
+  patientId: string | number,
+  signal?: AbortSignal,
+): Promise<PatientPredictionResponse> {
+  const response = await apiClient.get<PatientPredictionResponse>(
+    '/api/v1/patient/getpatientprediction',
+    {
+      params: {
+        patient_id: patientId,
+      },
+      headers: {
+        'x-entity-id': '1',
+      },
+      signal,
+    },
+  );
+
+  const result = response.data;
+
+  if (result.success !== true) {
+    throw new Error(
+      result.message || 'Unable to fetch patient prediction data',
+    );
+  }
+
+  if (
+    !result.patient ||
+    String(result.patient.patient_id) !== String(patientId)
+  ) {
+    throw new Error('Invalid patient prediction data');
+  }
+
+  return result;
+}
