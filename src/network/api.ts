@@ -1244,3 +1244,35 @@ export async function getPatientPrediction(
 
   return result;
 }
+
+export interface SymptomAnalysis {
+  urgency_level: string;
+  headline?: string;
+  overall_summary: string;
+  recommendations: Array<{
+    action: string;
+    priority?: string;
+    timeframe?: string;
+    reason?: string;
+  }>;
+  disclaimer: string;
+}
+
+export async function analyzePatientHealth(
+  prediction: PatientPredictionResponse,
+): Promise<SymptomAnalysis> {
+  const {data} = await apiClient.post<SymptomAnalysis>(
+    'https://aihims.zynotechnologies.com/mobile/patient/symptom-analysis',
+    prediction,
+    {timeout: 120000},
+  );
+  if (
+    !data || typeof data.urgency_level !== 'string' ||
+    typeof data.overall_summary !== 'string' ||
+    !Array.isArray(data.recommendations) || typeof data.disclaimer !== 'string' ||
+    !data.recommendations.every(item => item && typeof item.action === 'string')
+  ) {
+    throw new Error('Invalid health analysis response');
+  }
+  return data;
+}

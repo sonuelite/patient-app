@@ -4,14 +4,12 @@ import {
   View,
   Text,
   TouchableOpacity,
-  TextInput,
   StyleSheet,
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
 
 import {
-  BrainCircuit,
   X,
   HeartPulse,
   FlaskConical,
@@ -19,50 +17,50 @@ import {
   Sparkles,
   Info,
 } from 'lucide-react-native';
+import type {SymptomAnalysis} from '../../network/api';
+import {getErrorMessage} from '../../utils/apiError';
+import {Colors, FontSize, FontWeight, Radius, Spacing} from '../../constants/theme';
+import BrainMascot from './BrainMascot';
 
 type Props = {
   visible: boolean;
-  patientName: string;
   onClose: () => void;
-  onAnalyze: (symptoms: string) => Promise<string>;
+  onAnalyze: () => Promise<SymptomAnalysis>;
 };
 
 const DATA_SOURCES = [
   {
     label: 'Patient Vitals',
     icon: HeartPulse,
-    color: '#DC2626',
-    background: '#FEE2E2',
+    color: Colors.error[600],
+    background: Colors.error[100],
   },
   {
     label: 'Lab Reports',
     icon: FlaskConical,
-    color: '#0284C7',
-    background: '#E0F2FE',
+    color: Colors.primary[600],
+    background: Colors.primary[100],
   },
   {
     label: 'Radiology Reports',
     icon: ScanLine,
-    color: '#0D9488',
-    background: '#CCFBF1',
+    color: Colors.teal[600],
+    background: Colors.teal[100],
   },
 ];
 
 export default function SymptomCheckerModal({
   visible,
-  patientName,
   onClose,
   onAnalyze,
 }: Props) {
-  const [symptoms, setSymptoms] = useState('');
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState('');
+  const [result, setResult] = useState<SymptomAnalysis | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!visible) {
-      setSymptoms('');
-      setResult('');
+      setResult(null);
       setError('');
     }
   }, [visible]);
@@ -71,16 +69,14 @@ export default function SymptomCheckerModal({
     if (loading) return;
 
     setLoading(true);
-    setResult('');
+    setResult(null);
     setError('');
 
     try {
-      const response = await onAnalyze(symptoms.trim());
+      const response = await onAnalyze();
       setResult(response);
-    } catch {
-      setError(
-        'Unable to analyze health data. Please try again.',
-      );
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Unable to analyze health data. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -91,6 +87,13 @@ export default function SymptomCheckerModal({
       onClose();
     }
   };
+
+  const urgency = result?.urgency_level.toUpperCase() || '';
+  const urgencyColor = urgency.includes('EMERGENCY') || urgency.includes('CRITICAL')
+    ? Colors.error[700]
+    : urgency.includes('URGENT') || urgency.includes('HIGH')
+      ? Colors.warning[700]
+      : Colors.neutral[700];
 
   return (
     <Modal
@@ -105,7 +108,7 @@ export default function SymptomCheckerModal({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerIcon}>
-              <BrainCircuit size={26} color="#7C3AED" />
+              <BrainMascot size={34} />
             </View>
 
             <View style={styles.headerInfo}>
@@ -122,7 +125,7 @@ export default function SymptomCheckerModal({
               onPress={handleClose}
               disabled={loading}
               accessibilityLabel="Close symptom checker">
-              <X size={22} color="#64748B" />
+              <X size={22} color={Colors.neutral[500]} />
             </TouchableOpacity>
           </View>
 
@@ -130,16 +133,12 @@ export default function SymptomCheckerModal({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled">
 
-            {/* Patient Information */}
-            <View style={styles.patientCard}>
-              <Text style={styles.patientLabel}>
-                Analyzing health data for
+            {!result && <>
+            {!!error && (
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                {error}
               </Text>
-
-              <Text style={styles.patientName}>
-                {patientName}
-              </Text>
-            </View>
+            )}
 
             {/* Data Sources */}
             <Text style={styles.sectionTitle}>
@@ -169,25 +168,8 @@ export default function SymptomCheckerModal({
               );
             })}
 
-            {/* Symptoms Input */}
-            <Text style={styles.sectionTitle}>
-              Describe Your Symptoms
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              placeholder="Describe symptoms, duration and severity..."
-              placeholderTextColor="#94A3B8"
-              multiline
-              editable={!loading}
-              textAlignVertical="top"
-              value={symptoms}
-              onChangeText={setSymptoms}
-            />
-
             <Text style={styles.helperText}>
-              Your available health records and entered
-              symptoms will be sent to the health analysis
+              Your available health records will be sent to the health analysis
               service when you continue.
             </Text>
 
@@ -195,15 +177,15 @@ export default function SymptomCheckerModal({
             <TouchableOpacity
               style={[
                 styles.analyzeButton,
-                loading && {opacity: 0.7},
+                loading && styles.buttonDisabled,
               ]}
               disabled={loading}
               onPress={handleAnalyze}>
 
               {loading ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={Colors.neutral[0]} />
               ) : (
-                <Sparkles size={19} color="#fff" />
+                <Sparkles size={19} color={Colors.neutral[0]} />
               )}
 
               <Text style={styles.buttonText}>
@@ -213,35 +195,57 @@ export default function SymptomCheckerModal({
               </Text>
             </TouchableOpacity>
 
-            {/* Error */}
-            {!!error && (
-              <Text style={styles.errorText}>
-                {error}
-              </Text>
-            )}
+            </>}
 
             {/* AI Response */}
             {!!result && (
               <View style={styles.resultCard}>
                 <View style={styles.resultHeader}>
-                  <Sparkles size={20} color="#7C3AED" />
+                  <Sparkles size={20} color={Colors.primary[600]} />
 
                   <Text style={styles.resultTitle}>
                     AI Analysis Result
                   </Text>
                 </View>
 
-                <Text
-                  selectable
-                  style={styles.resultText}>
-                  {result}
-                </Text>
+                <Text style={styles.urgencyLabel}>Urgency level</Text>
+                <Text style={[styles.urgencyValue, {color: urgencyColor}]}>{result.urgency_level}</Text>
+                {!!result.headline && <Text style={styles.headline}>{result.headline}</Text>}
+                <Text style={styles.resultSectionTitle}>Overall Summary</Text>
+                <Text selectable style={styles.resultText}>{result.overall_summary}</Text>
+                <Text style={styles.resultSectionTitle}>Recommendations</Text>
+                {result.recommendations.length === 0 ? (
+                  <Text style={styles.resultText}>No recommendations provided.</Text>
+                ) : result.recommendations.map((item, index) => (
+                  <View key={index} style={styles.recommendation}>
+                    <Text style={styles.recommendationAction}>{item.action}</Text>
+                    {!!item.timeframe && (
+                      <Text style={styles.recommendationMeta}>
+                        When: {item.timeframe}
+                      </Text>
+                    )}
+                    {!!item.priority && !item.timeframe && (
+                      <Text style={styles.recommendationMeta}>
+                        Priority: {item.priority}
+                      </Text>
+                    )}
+                    {!!item.reason && <Text style={styles.resultText}>{item.reason}</Text>}
+                  </View>
+                ))}
+                <Text style={styles.resultSectionTitle}>Disclaimer</Text>
+                <Text selectable style={styles.resultText}>{result.disclaimer}</Text>
+                <TouchableOpacity
+                  style={styles.analyzeButton}
+                  onPress={() => setResult(null)}
+                  accessibilityRole="button">
+                  <Text style={styles.buttonText}>Back to health data</Text>
+                </TouchableOpacity>
               </View>
             )}
 
             {/* Disclaimer */}
             <View style={styles.disclaimer}>
-              <Info size={18} color="#64748B" />
+              <Info size={18} color={Colors.neutral[500]} />
 
               <Text style={styles.disclaimerText}>
                 AI-generated guidance is not a medical
@@ -264,28 +268,28 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'center',
-    padding: 18,
+    padding: Spacing.lg,
   },
 
   modalContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 18,
+    backgroundColor: Colors.neutral[0],
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
     maxHeight: '85%',
   },
 
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 18,
+    gap: Spacing.md,
+    marginBottom: Spacing.lg,
   },
 
   headerIcon: {
     width: 48,
     height: 48,
-    borderRadius: 14,
-    backgroundColor: '#EDE9FE',
+    borderRadius: Radius.md,
+    backgroundColor: Colors.primary[50],
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -295,40 +299,21 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.bold,
+    color: Colors.neutral[900],
   },
 
   subtitle: {
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: FontSize.sm,
+    color: Colors.neutral[500],
     marginTop: 3,
   },
 
-  patientCard: {
-    backgroundColor: '#F8FAFC',
-    padding: 12,
-    borderRadius: 12,
-    marginBottom: 16,
-  },
-
-  patientLabel: {
-    fontSize: 12,
-    color: '#64748B',
-  },
-
-  patientName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginTop: 4,
-  },
-
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
+    fontSize: FontSize.base,
+    fontWeight: FontWeight.semibold,
+    color: Colors.neutral[700],
     marginBottom: 10,
     marginTop: 8,
   },
@@ -350,23 +335,13 @@ const styles = StyleSheet.create({
 
   sourceLabel: {
     flex: 1,
-    fontSize: 14,
-    color: '#334155',
-  },
-
-  input: {
-    minHeight: 90,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    padding: 12,
-    fontSize: 14,
-    color: '#0F172A',
+    fontSize: FontSize.base,
+    color: Colors.neutral[700],
   },
 
   helperText: {
-    fontSize: 11,
-    color: '#64748B',
+    fontSize: FontSize.sm,
+    color: Colors.neutral[500],
     marginTop: 6,
   },
 
@@ -374,26 +349,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#7C3AED',
-    borderRadius: 12,
+    backgroundColor: Colors.primary[600],
+    borderRadius: Radius.md,
     paddingVertical: 14,
     gap: 8,
     marginTop: 18,
   },
 
   buttonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontSize: FontSize.base,
+    fontWeight: FontWeight.semibold,
+    color: Colors.neutral[0],
   },
 
+  buttonDisabled: {opacity: 0.7},
+
   resultCard: {
-    backgroundColor: '#F5F3FF',
-    borderRadius: 12,
+    backgroundColor: Colors.primary[50],
+    borderRadius: Radius.md,
     padding: 14,
     marginTop: 16,
     borderWidth: 1,
-    borderColor: '#DDD6FE',
+    borderColor: Colors.primary[100],
   },
 
   resultHeader: {
@@ -404,20 +381,28 @@ const styles = StyleSheet.create({
   },
 
   resultTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#6D28D9',
+    fontSize: FontSize.base,
+    fontWeight: FontWeight.bold,
+    color: Colors.primary[700],
   },
 
   resultText: {
-    fontSize: 14,
-    color: '#334155',
+    fontSize: FontSize.base,
+    color: Colors.neutral[700],
     lineHeight: 22,
   },
 
+  urgencyLabel: {fontSize: FontSize.sm, color: Colors.neutral[500], fontWeight: FontWeight.semibold},
+  urgencyValue: {fontSize: FontSize.md, fontWeight: FontWeight.bold, marginTop: Spacing.xs},
+  headline: {fontSize: FontSize.base, color: Colors.neutral[700], fontWeight: FontWeight.semibold, lineHeight: 22, marginTop: Spacing.sm},
+  resultSectionTitle: {fontSize: FontSize.base, color: Colors.neutral[900], fontWeight: FontWeight.bold, marginTop: Spacing.base, marginBottom: Spacing.sm},
+  recommendation: {marginBottom: 12},
+  recommendationAction: {fontSize: FontSize.base, color: Colors.neutral[900], fontWeight: FontWeight.semibold, lineHeight: 22},
+  recommendationMeta: {fontSize: FontSize.sm, color: Colors.primary[700], marginVertical: Spacing.xs},
+
   errorText: {
-    color: '#DC2626',
-    fontSize: 13,
+    color: Colors.error[600],
+    fontSize: FontSize.sm,
     marginTop: 12,
   },
 
@@ -426,15 +411,15 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
     marginTop: 16,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: Colors.neutral[50],
     padding: 10,
     borderRadius: 10,
   },
 
   disclaimerText: {
     flex: 1,
-    fontSize: 11,
-    color: '#64748B',
-    lineHeight: 17,
+    fontSize: FontSize.sm,
+    color: Colors.neutral[500],
+    lineHeight: 19,
   },
 });

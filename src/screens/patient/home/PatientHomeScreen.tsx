@@ -49,7 +49,6 @@ import {
   UserCheck,
   MapPin,
   ChevronDown,
-  BrainCircuit,
 } from 'lucide-react-native';
 
 import { useApp } from '../../../context/AppContext';
@@ -62,6 +61,7 @@ import {
 import {
   getAllRelatedPatients,
   getPatientPrediction,
+  analyzePatientHealth,
   PatientPredictionResponse,
   type RelatedPatient,
 } from '../../../network/api';
@@ -69,6 +69,7 @@ import { getErrorMessage } from '../../../utils/apiError';
 import FlashCard from '../../../components/flashcard/FlashCard';
 import { usePatientVitals } from '../../../hooks/usePatientVitals';
 import SymptomCheckerModal from '../../../components/symptomChecker/SymptomCheckerModal';
+import BrainMascot from '../../../components/symptomChecker/BrainMascot';
 
 export default function PatientHomeScreen() {
   const insets = useSafeAreaInsets();
@@ -331,18 +332,11 @@ const [predictionLoading, setPredictionLoading] = useState(false);
   ];
 
 
-  const handleAnalyzeSymptoms = async (symptoms: string): Promise<string> => {
-    if (!dashboardPatientId) {
+  const handleAnalyzeSymptoms = async () => {
+    if (!predictionData || String(predictionData.patient.patient_id) !== dashboardPatientId) {
       throw new Error('Patient is unavailable');
     }
-
-    // Temporary mock response for UI testing
-    await new Promise(resolve => setTimeout(resolve, 1500));
-
-    return (
-      'This is a demo response. No medical analysis ' +
-      'has been performed. The AI API is not connected yet.'
-    );
+    return analyzePatientHealth(predictionData);
   };
 
   return (
@@ -626,10 +620,7 @@ const [predictionLoading, setPredictionLoading] = useState(false);
       color="#FFFFFF"
     />
   ) : (
-    <BrainCircuit
-      size={26}
-      color="#FFFFFF"
-    />
+    <BrainMascot size={38} />
   )}
 </TouchableOpacity>
 
@@ -644,7 +635,6 @@ const [predictionLoading, setPredictionLoading] = useState(false);
       <SymptomCheckerModal
         key={dashboardPatientId}
         visible={showSymptomChecker}
-        patientName={patientName}
         onClose={() => setShowSymptomChecker(false)}
         onAnalyze={handleAnalyzeSymptoms}
       />
@@ -1195,7 +1185,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#7C3AED',
+    backgroundColor: Colors.neutral[0],
     alignItems: 'center',
     justifyContent: 'center',
     ...Shadows.xl,
